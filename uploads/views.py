@@ -187,6 +187,9 @@ def serve_avatar(request, name):
                 value = line.split(b":", 1)[1].strip().decode("latin-1")
                 if value:
                     content_type = value
+        # text/* 인데 charset 이 없으면 UTF-8 로 보정한다(한글 깨짐 방지).
+        if content_type.lower().startswith("text/") and "charset=" not in content_type.lower():
+            content_type += "; charset=utf-8"
         return HttpResponse(body, content_type=content_type)
 
     # CGI 헤더가 없는 스크립트(.sh 등)는 기존처럼 stdout(+stderr)을 평문으로 보여준다.
