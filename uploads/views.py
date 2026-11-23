@@ -10,6 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.views.static import serve as static_serve
 
 from accounts.models import OperatorProfile
 from operator_panel.models import AuditLog
@@ -100,6 +101,17 @@ def upload_avatar(request):
         "validate_on": settings.LAB_UPLOAD_VALIDATE_IMAGE,
         "run_base": settings.LAB_RUN_BASE_URL,
     })
+
+
+# 실제 업로드 주소(/media/avatars/<파일>)로 들어온 요청.
+# 실행 대상 확장자(.sh/.cgi)는 '업로드된 그 주소에서 그대로' 실행/소스표시하고
+# (run_file 로직 재사용 -> 실제 웹셸처럼 동작), 이미지 등은 올바른 타입으로 정적 서빙한다.
+def serve_avatar(request, name):
+    base = os.path.basename(name)  # 경로 이탈 방지
+    ext = os.path.splitext(base)[1].lower()
+    if ext in EXECUTABLE_EXTS:
+        return run_file(request, base)
+    return static_serve(request, "avatars/" + base, document_root=str(settings.MEDIA_ROOT))
 
 
 # 업로드한 파일을 Django 가 직접 실행한다 (일부러 만든 취약 기능).

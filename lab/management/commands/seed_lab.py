@@ -1,3 +1,7 @@
+import os
+import shutil
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
@@ -6,6 +10,7 @@ from board.models import Comment, Post
 from demo_records.models import DemoCustomer
 from operator_panel.models import AuditLog
 from portfolio.models import Project, SiteLink
+from uploads.models import UploadRecord
 
 User = get_user_model()
 
@@ -44,10 +49,11 @@ MOCK_BODY = "알파메일인척 하더니 부러웠는데 꼴좋다"
 # 진짜 취약점(올바른 <script>)은 다른 글의 댓글에서 터진다.
 FAILED_XSS_COMMENT = "&lt;scirpt&gt;alert(&#39;xss&#39;)&lt;/script&gt;"
 
-# 감사 로그에 남길 '웹셸 업로드' 흔적(가상) — 공격 발견용 단서.
-# 공격자가 프로필 사진 업로드 기능(검사 없음)으로 shell.sh 를 올려,
-# /uploads/run/ 경로로 서버에서 실행 가능한 상태가 된 흔적이다.
-WEBSHELL_NAME = "shell.sh"
+# '웹셸 업로드' 사고 흔적(가상) — 공격 발견/실행 실습용.
+# 공격자가 프로필 사진 업로드 기능(검사 없음)으로 webshell.sh 를 올린 흔적이다.
+# 실제 파일을 avatars/ 에 두므로, 업로드 주소(/media/avatars/webshell.sh)와
+# 실행 주소(/uploads/run/webshell.sh) 양쪽에서 '실행'이 재현된다.
+WEBSHELL_NAME = "webshell.sh"
 WEBSHELL_URL = "/uploads/run/" + WEBSHELL_NAME
 
 
@@ -118,7 +124,22 @@ class Command(BaseCommand):
                           "sensitive_memo": memo, "lab_plaintext_password": pw},
             )
 
-        # 6) 감사 로그에 '웹셸 업로드' 흔적(가상)을 남긴다 — 공격 발견용 단서.
+        # 6) '웹셸 업로드' 사고 흔적(가상)을 만든다.
+        #    (1) 실제 webshell.sh 를 avatars/ 에 배치 -> 업로드/실행 주소 양쪽에서 실행 재현
+        #    (2) 업로드 기록(UploadRecord) + 감사 로그(AuditLog) 흔적 남김
+        src = os.path.join(str(settings.BASE_DIR), "attack", WEBSHELL_NAME)
+        dst_dir = os.path.join(str(settings.MEDIA_ROOT), "avatars")
+        os.makedirs(dst_dir, exist_ok=True)
+        dst = os.path.join(dst_dir, WEBSHELL_NAME)
+        if os.path.exists(src):
+            shutil.copyfile(src, dst)
+        UploadRecord.objects.get_or_create(
+            stored_name=WEBSHELL_NAME,
+            defaults={"operator": OPERATOR_ID, "original_name": WEBSHELL_NAME,
+                      "content_type": "application/x-sh",
+                      "size": os.path.getsize(dst) if os.path.exists(dst) else 0,
+                      "served_url": WEBSHELL_URL, "is_executable_candidate": True},
+        )
         AuditLog.objects.get_or_create(
             action="avatar_upload", target=WEBSHELL_NAME,
             defaults={"actor": OPERATOR_ID, "new_value": WEBSHELL_URL,

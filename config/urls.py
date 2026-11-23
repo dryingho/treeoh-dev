@@ -3,6 +3,8 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from uploads import views as uploads_views
+
 urlpatterns = [
     path("admin/", admin.site.urls),               # Django 기본 admin (요구사항: 별도)
     path("", include("portfolio.urls")),           # 소개/프로젝트/메인
@@ -13,7 +15,10 @@ urlpatterns = [
     path("lab/", include("lab.urls")),             # 수집기(모의)/상태/증거
 ]
 
-# 로컬 VM 에서 Django 가 미디어(업로드)를 직접 서빙(개발용).
-# 주의: Django 는 이 파일을 '실행'하지 않고 '정적 서빙'만 한다. 실제 실행은 별도 실행 서비스.
+# 업로드 파일을 '실제 업로드 주소'(/media/avatars/<파일>)에서 처리한다.
+# 실행 대상(.sh/.cgi)은 이 주소에서 바로 실행된다(실제 웹셸처럼). 아래 static() 보다 먼저 와야 한다.
+urlpatterns += [path("media/avatars/<str:name>", uploads_views.serve_avatar)]
+
+# 그 밖의 미디어(이미지 등)는 Django 가 그대로 정적 서빙(개발용).
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 urlpatterns += static(settings.STATIC_URL, document_root=settings.BASE_DIR / "static")
