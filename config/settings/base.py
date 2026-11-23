@@ -73,15 +73,14 @@ TEMPLATES = [
     },
 ]
 
-# 데이터베이스 (PostgreSQL). 앱은 전체 권한 계정(lab_admin)으로 접속.
+# 데이터베이스: 장고 기본 내장 DB(SQLite) 파일 하나를 쓴다. 별도 DB 서버/계정 없음.
+# 주의: SQLite 에는 사용자 계정/권한(GRANT) 개념이 없다. 따라서 '최소 권한 유출 범위'
+#       실습(app_legacy, permission denied)은 적용되지 않는다. 대신 DB 유출은
+#       'db.sqlite3 파일을 읽을 수 있으면 DB 전체가 노출된다'는 성격이 된다.
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "portfolio_lab"),
-        "USER": os.environ.get("POSTGRES_USER", "lab_admin"),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "lab_admin_pw_change_me"),
-        "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
-        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": os.environ.get("LAB_SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
     }
 }
 

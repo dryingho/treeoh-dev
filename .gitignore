@@ -22,6 +22,10 @@ shared/uploads/_evidence/*
 lab_collector/*.log
 !lab_collector/.gitkeep
 
+# SQLite DB (런타임 생성, 커밋하지 않음)
+*.sqlite3
+db.sqlite3
+
 # collectstatic 산출물
 staticfiles/
 
