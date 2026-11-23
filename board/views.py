@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
+from accounts.models import OperatorProfile
 from .models import Comment, Post
 
 
@@ -20,10 +21,13 @@ def create_post(request):
         if title == "":
             messages.error(request, "제목을 입력하세요.")
         else:
+            # 글쓴이 이름은 운영자 표시 이름(프로필에서 변경 가능)을 쓴다.
+            profile, _ = OperatorProfile.objects.get_or_create(user=request.user)
+            author = profile.display_name or request.user.username
             post = Post.objects.create(
                 title=title[:200],
                 body=body,
-                author_name=request.user.username,
+                author_name=author,
                 is_notice=bool(request.POST.get("is_notice")),
             )
             messages.success(request, "글이 등록되었습니다.")

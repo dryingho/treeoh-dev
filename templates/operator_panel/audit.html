@@ -5,7 +5,7 @@
   <h2>감사 로그</h2>
   <p class="muted">로그에 기록된 '사실'입니다. 조사자의 '추정'과 구분하세요.</p>
   <table>
-    <thead><tr><th>시각</th><th>동작</th><th>주체</th><th>대상</th><th>변경 전 → 후</th><th>IP</th></tr></thead>
+    <thead><tr><th>시각</th><th>동작</th><th>주체</th><th>대상</th><th>변경 전 → 후</th></tr></thead>
     <tbody>
     {% for a in logs %}
       <tr>
@@ -14,10 +14,9 @@
         <td>{{ a.actor }}</td>
         <td>{{ a.target }}</td>
         <td class="muted">{{ a.old_value|truncatechars:60 }} → {{ a.new_value|truncatechars:60 }}</td>
-        <td class="muted">{{ a.ip_address }}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="6" class="muted">기록이 없습니다.</td></tr>
+      <tr><td colspan="5" class="muted">기록이 없습니다.</td></tr>
     {% endfor %}
     </tbody>
   </table>

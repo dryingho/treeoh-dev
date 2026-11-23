@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand
 from accounts.models import OperatorProfile
 from board.models import Comment, Post
 from demo_records.models import DemoCustomer
+from operator_panel.models import AuditLog
 from portfolio.models import Project, SiteLink
 
 User = get_user_model()
@@ -43,6 +44,12 @@ MOCK_BODY = "알파메일인척 하더니 부러웠는데 꼴좋다"
 # 진짜 취약점(올바른 <script>)은 다른 글의 댓글에서 터진다.
 FAILED_XSS_COMMENT = "&lt;scirpt&gt;alert(&#39;xss&#39;)&lt;/script&gt;"
 
+# 감사 로그에 남길 '웹셸 업로드' 흔적(가상) — 공격 발견용 단서.
+# 공격자가 프로필 사진 업로드 기능(검사 없음)으로 shell.sh 를 올려,
+# /uploads/run/ 경로로 서버에서 실행 가능한 상태가 된 흔적이다.
+WEBSHELL_NAME = "shell.sh"
+WEBSHELL_URL = "/uploads/run/" + WEBSHELL_NAME
+
 
 class Command(BaseCommand):
     help = "실습 초기 데이터를 만든다 (여러 번 실행해도 안전)"
@@ -59,8 +66,8 @@ class Command(BaseCommand):
 
         profile, _ = OperatorProfile.objects.get_or_create(user=operator)
         if profile.bio == "":
-            profile.display_name = "오주성(가상)"
-            profile.bio = "백엔드/보안에 관심 많은 대학생 개발자입니다. (가상 프로필)"
+            profile.display_name = "오주성"
+            profile.bio = "백엔드/보안에 관심 많은 대학생 개발자입니다."
             profile.save()
 
         # 2) 프로젝트
@@ -110,5 +117,12 @@ class Command(BaseCommand):
                 defaults={"name": name, "phone": phone,
                           "sensitive_memo": memo, "lab_plaintext_password": pw},
             )
+
+        # 6) 감사 로그에 '웹셸 업로드' 흔적(가상)을 남긴다 — 공격 발견용 단서.
+        AuditLog.objects.get_or_create(
+            action="avatar_upload", target=WEBSHELL_NAME,
+            defaults={"actor": OPERATOR_ID, "new_value": WEBSHELL_URL,
+                      "user_agent": "python-requests/2.31.0"},
+        )
 
         self.stdout.write("seed 완료 (운영자: %s / %s)" % (OPERATOR_ID, OPERATOR_PW))

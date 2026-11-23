@@ -24,7 +24,7 @@
   {% for c in comments %}
     <div class="comment">
       <div class="meta" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-        <span>{{ c.author_name }} · {{ c.created_at|date:"Y-m-d H:i" }} · IP {{ c.ip_address }}</span>
+        <span>{{ c.author_name }} · {{ c.created_at|date:"Y-m-d H:i" }}</span>
         {% if user.is_authenticated %}
           <form method="post" action="{% url 'board:delete_comment' c.id %}" style="margin:0"
                 onsubmit="return confirm('이 댓글을 삭제할까요?')">

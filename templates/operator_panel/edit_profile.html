@@ -7,6 +7,7 @@
     {% csrf_token %}
     <label>표시 이름</label>
     <input type="text" name="display_name" value="{{ profile.display_name }}" maxlength="80">
+    <p class="muted" style="margin:4px 0 12px">메인/소개 페이지와 블로그 글쓴이 이름으로 표시됩니다.</p>
     <label>소개 문구</label>
     <textarea name="bio">{{ profile.bio }}</textarea>
     <p><button class="btn" type="submit">저장</button>
