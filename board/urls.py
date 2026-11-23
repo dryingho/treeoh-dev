@@ -9,4 +9,5 @@ urlpatterns = [
     path("new/", views.create_post, name="create"),
     path("<int:pk>/", views.post_detail, name="detail"),
     path("<int:pk>/comment/", views.add_comment, name="add_comment"),
+    path("comment/<int:pk>/delete/", views.delete_comment, name="delete_comment"),
 ]

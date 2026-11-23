@@ -14,7 +14,16 @@
   <h3>댓글 ({{ comments|length }})</h3>
   {% for c in comments %}
     <div class="comment">
-      <div class="meta">{{ c.author_name }} · {{ c.created_at|date:"Y-m-d H:i" }} · IP {{ c.ip_address }}</div>
+      <div class="meta" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <span>{{ c.author_name }} · {{ c.created_at|date:"Y-m-d H:i" }} · IP {{ c.ip_address }}</span>
+        {% if user.is_authenticated %}
+          <form method="post" action="{% url 'board:delete_comment' c.id %}" style="margin:0"
+                onsubmit="return confirm('이 댓글을 삭제할까요?')">
+            {% csrf_token %}
+            <button class="btn danger" type="submit" style="padding:3px 10px;font-size:12px">삭제</button>
+          </form>
+        {% endif %}
+      </div>
       <div class="comment-body">
         {% comment %}
           ───────── 저장형 XSS 출력 경로 ─────────

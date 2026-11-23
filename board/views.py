@@ -31,6 +31,17 @@ def create_post(request):
     return render(request, "board/post_form.html")
 
 
+# 댓글 삭제 (운영자만)
+@login_required
+def delete_comment(request, pk):
+    comment = get_object_or_404(Comment, pk=pk)
+    post_pk = comment.post_id
+    if request.method == "POST":
+        comment.delete()
+        messages.success(request, "댓글을 삭제했습니다.")
+    return redirect("board:detail", pk=post_pk)
+
+
 # 게시글 + 댓글 보기
 def post_detail(request, pk):
     post = get_object_or_404(Post, pk=pk)
