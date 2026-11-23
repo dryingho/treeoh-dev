@@ -52,17 +52,21 @@
   `sessionid` 미포함 → (HttpOnly 등으로) 탈취 실패를 시사(사실), 그러나 강제 요청형
   악용은 별개로 가능(추정 시 혼동 주의).
 
-## 5. 과거 Git 커밋 확인
+## 5. 과거 Git 커밋 확인 → SECRET_KEY 노출
 - **수행 위치**: 서버의 실습 프로젝트 디렉터리(`.git` 잔존)
 - **사실**:
   ```bash
   git -C git_exposure_demo log --oneline
-  git -C git_exposure_demo log -p -- deploy/db_config.py
+  git -C git_exposure_demo log -p -- deploy/settings.py
   ```
-  1차 커밋에 `DB_USER`/`DB_PASSWORD` 하드코딩, 2차 커밋에서 env 전환.
-- **추정**: 공격자가 `.git` 에서 과거 DB 자격 증명을 복구했을 가능성.
-- **확인 로그**: `git log -p` 의 과거 값.
-- **핵심**: 현재 파일에 값이 없다고 안전한 것이 아니다(교체 여부는 6에서 확인).
+  1차 커밋에 `SECRET_KEY` 하드코딩, 2차 커밋에서 env 전환.
+- **추정**: 공격자가 `.git` 에서 과거 `SECRET_KEY` 를 복구했을 가능성. 세션이 **서명 쿠키**라,
+  이 키로 **운영자 세션 쿠키를 위조**하면 로그인 없이 운영자 권한을 얻는다.
+- **확인 로그**: `git log -p` 의 과거 값. 현재도 유효한지는 `secret_key_demo.py`(위조 시도)로
+  확정(`_evidence/session_forge_*.txt`). 로그인 페이지로 튕기면 이미 교체(rotate)된 것.
+- **핵심**: 현재 파일에 값이 없다고 안전한 것이 아니다 — **키를 교체해야** 과거 값이 무효화된다.
+- **주의(사실 vs 추정)**: `AuditLog.actor=operator` 기록이 운영자의 **로그인 이력 없이** 나타나면
+  세션 위조(또는 탈취)를 의심할 근거다. 단 "운영자 본인이 했다"는 증명은 아니다(§2 참고).
 
 ## 6. DB 유출 범위 확인 (SQLite = 파일 하나)
 - **수행 위치**: 서버

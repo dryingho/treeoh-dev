@@ -12,7 +12,7 @@
 | 강제 요청 | SameSite 강화(+토큰) | cross-site 자동 전송 억제 | `SESSION_COOKIE_SAMESITE="Strict"` |
 | 업로드 | 이미지 검증 + 재인코딩 | **저장** 전 거부/정화 | `LAB_UPLOAD_VALIDATE_IMAGE=True` |
 | 서버 실행 | 업로드 파일 실행 차단 | Django 가 실행 거부(소스만) | `LAB_RUN_UPLOADS=False` |
-| Git 자격 증명 | **교체(rotate)** | 과거 값 무효화 | 일반 원칙(비밀 재설정/`SECRET_KEY` 재발급) |
+| Git SECRET_KEY 노출 → 세션 위조 | **키 교체(rotate)** | 위조 쿠키 거부(로그인 요구) | `DJANGO_SECRET_KEY` 재발급 후 재기동 |
 | DB 파일 노출 | 파일 접근 차단 + 해시·암호화 | RCE/파일 읽기 차단, 평문 제거 | `LAB_RUN_UPLOADS=False` + 파일 OS 권한 |
 
 ## 단계별 "어디서 막히나" (반복 시연)
@@ -26,9 +26,11 @@
    재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
 5. **서버 실행**: 설령 파일이 있어도 `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 이
    실행하지 않고 **평문 소스**만 반환한다. `pwned_*.txt` 가 생성되지 않는다.
-6. **Git 자격 증명**: 노출된 비밀은 **파일에서 지우는 것만으론 과거 커밋에 남는다**. 올바른
-   대응은 **값 자체를 교체(rotate)** 하는 것(비밀번호 재설정, `SECRET_KEY` 재발급 등). SQLite
-   로 전환되어 DB 계정/비밀번호는 없으므로, 여기서는 "교체" 원칙만 재확인한다.
+6. **Git SECRET_KEY → 세션 위조**: 과거 커밋의 `SECRET_KEY` 로 운영자 세션 쿠키를 위조할 수
+   있다(서명 쿠키 세션). 올바른 대응은 **키 교체(rotate)**: `.env` 의 `DJANGO_SECRET_KEY` 를
+   새 값으로 바꾸고 재기동한다. 그러면 `secret_key_demo.py` 로 과거 키로 위조한 쿠키를 보내도
+   `/operator/` 가 **로그인 페이지로 리다이렉트**된다(= 위조 무효화). 파일에서 지우기만 한
+   상태와 대비된다(기존 로그인 세션도 함께 무효 — 재로그인 필요).
 7. **DB 파일 노출(SQLite)**: SQLite 는 파일 하나라 "최소 권한으로 범위 축소"가 불가능하다.
    대신 **① 업로드 파일 실행(RCE) 차단**(`LAB_RUN_UPLOADS=False`) → `db.sqlite3` 를 읽는
    경로가 막히고, **② 비밀번호 해시**(§아래)로 파일이 털려도 평문이 바로 드러나지 않음을

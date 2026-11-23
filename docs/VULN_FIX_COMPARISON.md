@@ -225,33 +225,48 @@ def record_list(request):
 
 ---
 
-## 6. Git 과거 커밋의 자격 증명 노출
+## 6. Git 과거 커밋의 SECRET_KEY 노출 → 세션 위조
 
-**위치**: `scripts/create_lab_git_history.sh`
-**원인**: 비밀(DB 자격 증명 등)을 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도 **과거 커밋에 값이 그대로 남는다**.
+**위치**: `scripts/create_lab_git_history.sh`, `scripts/secret_key_demo.py`, `config/settings/base.py`
+**원인**: 앱의 `SECRET_KEY` 를 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도 **과거 커밋에 값이 그대로 남는다**.
+이 랩은 세션을 **서명 쿠키**(`signed_cookies`)로 저장하므로, 유출된 `SECRET_KEY` 로 **운영자 세션 쿠키를 위조**할 수 있다(로그인 불필요).
 
 ```python
 # 1차 커밋(2019): 하드코딩 — 과거 커밋에 영구히 남는 값
-DB_PASSWORD = "legacy_pw_exposed_in_git_2019"   # TODO: 환경 변수로 이동 필요
+SECRET_KEY = "django-insecure-lab-2019-committed-by-mistake"   # TODO: 환경 변수로 이동 필요
 
 # 2차 커밋(2021): 작업 트리에서는 제거 → 하지만 git log -p 로 과거 값 복구 가능
-DB_PASSWORD = os.environ["LAB_LEAK_DB_PASSWORD"]
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 ```
 
-| 대응 | 과거 노출 값의 유효성 |
-|---|---|
-| 파일에서만 삭제 | 여전히 **유효**(과거 커밋에 영구 잔존) |
-| **비밀 교체(rotate)** | 과거 값 **무효화** |
+```python
+# config/settings/base.py — 세션이 '서명 쿠키'라서 SECRET_KEY 가 위조의 레버가 된다
+SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+#   (DB 세션이었다면 SECRET_KEY 만으로는 세션을 위조할 수 없다.)
+```
+
+```python
+# scripts/secret_key_demo.py — 유출 키로 서명해 '운영자 인증 세션 쿠키'를 만든다
+settings.SECRET_KEY = leaked_key                 # 유출된 키로 서명
+s = signed_cookies.SessionStore()
+s[SESSION_KEY] = str(operator.pk)
+s[HASH_SESSION_KEY] = operator.get_session_auth_hash()   # 비밀번호 해시 + SECRET_KEY
+s.save()                                         # → 위조된 sessionid 쿠키
+```
+
+| 대응 | 과거 노출 값의 유효성 | 위조 쿠키 |
+|---|---|---|
+| 파일에서만 삭제 | 여전히 **유효**(과거 커밋에 영구 잔존) | **수락됨**(로그인 없이 운영자) |
+| **SECRET_KEY 교체(rotate)** | 과거 값 **무효화** | **거부됨**(로그인 페이지로) |
 
 > 핵심은 "파일에서 지웠다 = 안전"이 **아니라는** 점이다. 노출된 비밀은 **값 자체를 교체**해야
-> 무효화된다(DB 비밀번호라면 재설정, `DJANGO_SECRET_KEY` 라면 재발급 등). 이 랩은 과거
-> PostgreSQL 시절의 자격 증명을 예시로 남겨 "히스토리 잔존 + 교체" 원칙을 보인다. 현재
-> SQLite 로 전환된 랩에서 **DB 전체 노출로 이어지는 구체적 경로는 §7(파일 읽기)** 이다.
+> 무효화된다. `DJANGO_SECRET_KEY` 를 재발급하고 재기동하면, 과거 키로 서명·위조한 쿠키는
+> 전부 무효가 된다(기존 로그인 세션도 함께 무효 — 재로그인 필요).
 
 **방어 방법**
 - 비밀은 **처음부터 커밋 금지**: `.env`/시크릿 매니저 + `.gitignore` + **사전 차단 훅/스캐너**(git-secrets, gitleaks).
 - 이미 노출됐다면 **반드시 교체(rotate)** 후, 필요시 히스토리 제거(filter-repo/BFG).
-- "파일에서 지웠다 = 안전"이 아니다 — **노출 즉시 유효성 무효화**가 핵심.
+- `SECRET_KEY` 는 세션·토큰 서명의 뿌리다 — 노출 시 **세션/토큰 전면 무효화(키 재발급)** 가 핵심.
 
 ---
 

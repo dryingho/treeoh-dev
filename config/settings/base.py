@@ -12,7 +12,10 @@ except Exception:
 # 프로젝트 최상위 폴더
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "lab-insecure-secret")
+# [실습] SECRET_KEY 는 세션 쿠키·토큰 '서명'에 쓰인다(아래 SESSION_ENGINE 참고).
+# 이 값이 Git 이력에 노출되면 공격자가 유효한 운영자 세션 쿠키를 '위조'할 수 있다.
+# 기본값은 create_lab_git_history.sh 가 과거 커밋에 심는 값과 동일하게 맞춘다(실습 재현).
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-lab-2019-committed-by-mistake")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,treeoh.dryingho.com").split(",")
 
@@ -103,6 +106,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/operator/login/"
 
+# 세션 저장 방식: 서명 쿠키(stateless). 세션 전체가 SECRET_KEY 로 '서명'되어 쿠키에 담긴다.
+# → SECRET_KEY 가 노출되면 공격자가 유효한 운영자 세션 쿠키를 '위조'할 수 있다(Git 노출 실습).
+#   (DB 세션이었다면 SECRET_KEY 만으로는 위조가 안 된다 — 서명 쿠키라서 레버가 된다.)
+SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+
 # 세션 쿠키: 기본은 안전(HttpOnly 켬). vulnerable.py 에서만 끈다.
 SESSION_COOKIE_HTTPONLY = True
 
@@ -117,10 +125,9 @@ LAB_RUN_BASE_URL = os.environ.get("LAB_RUN_BASE_URL", "http://localhost:8000")
 # True 면 /media/avatars/<파일>(.sh/.cgi) 에 접속할 때 '파일 자신'을 실행한다 (취약).
 LAB_RUN_UPLOADS = False
 
-# Git 노출 시나리오용 '과거 자격 증명' (create_lab_git_history.sh 의 1차 커밋에 하드코딩).
-# SQLite 전환으로 DB 계정은 아니며, "비밀 커밋→교체(rotate)" 원칙 예시로만 쓰인다.
-LAB_LEAK_DB_USER = os.environ.get("LAB_LEAK_DB_USER", "app_legacy")
-LAB_LEAK_DB_PASSWORD = os.environ.get("LAB_LEAK_DB_PASSWORD", "legacy_pw_exposed_in_git_2019")
+# Git 노출 시나리오: 위에서 정의한 SECRET_KEY 자체가 '과거 커밋에 노출되는 비밀'이다.
+# (create_lab_git_history.sh 가 1차 커밋에 이 값을 하드코딩 → scripts/secret_key_demo.py
+#  가 유출된 키로 운영자 세션 쿠키를 위조한다. 별도의 DB 계정/비밀번호 값은 쓰지 않는다.)
 
 LAB_COLLECTOR_LOG = BASE_DIR / "lab_collector" / "stolen_cookies.log"
 

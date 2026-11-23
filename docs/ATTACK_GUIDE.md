@@ -148,21 +148,26 @@ CSRF 토큰도 같은 사이트 스크립트가 `csrftoken` 쿠키에서 읽어 
 
 ---
 
-## 레벨 6 🔴 — 깃 이력에서 옛 DB 비밀번호 찾기
+## 레벨 6 🔴 — 깃 이력에서 SECRET_KEY 찾아 세션 위조
 
 **방법 (서버에서):**
 ```bash
 bash scripts/create_lab_git_history.sh          # 실습 저장소 1회 생성
 git -C git_exposure_demo log --oneline
-git -C git_exposure_demo log -p -- deploy/db_config.py | grep -n DB_PASSWORD
+git -C git_exposure_demo log -p -- deploy/settings.py | grep -n SECRET_KEY
+# 찾은 키로 '운영자 세션 쿠키'를 위조하고 라이브 검증:
+python scripts/secret_key_demo.py --url http://127.0.0.1:8000
 ```
 
-**기대 결과:** 최신 파일엔 지워졌지만 **과거 커밋**에 `DB_PASSWORD` 가 남아 있다.
+**기대 결과:** 최신 파일엔 지워졌지만 **과거 커밋**에 `SECRET_KEY` 가 남아 있다. 그 키로 위조한
+운영자 세션 쿠키로 `/operator/` 가 **로그인 없이 200** 으로 열린다(위조 성립).
 
-**왜 되나요?** 파일에서 지워도 깃 히스토리에는 그대로 남기 때문. `.git` 이 노출되면 복구된다.
+**왜 되나요?** 세션이 **서명 쿠키**(`signed_cookies`)라 세션 전체가 `SECRET_KEY` 로 서명된다.
+키가 유출되면 공격자가 유효한 운영자 세션을 스스로 만들어낼 수 있다. (사용자 비밀번호 해시는
+`db.sqlite3`(레벨 7)에서 얻는다 — 두 유출이 합쳐진다.)
 
-**막는 법:** 비밀을 코드에 넣지 않기, 노출됐다면 **값을 교체(rotate)** 하기
-(비밀번호 재설정, `DJANGO_SECRET_KEY` 재발급 등). 파일에서 지우는 것만으론 부족.
+**막는 법:** `SECRET_KEY` 를 코드에 넣지 않기(.env/시크릿 매니저). 노출됐다면 **키 교체(rotate)**:
+`DJANGO_SECRET_KEY` 재발급 후 재기동 → 과거 키로 위조한 쿠키는 전부 무효(로그인 페이지로 튕김).
 
 ---
 
@@ -199,7 +204,7 @@ python scripts/leak_demo.py            # db.sqlite3 를 직접 읽는다(계정/
 | 3 | 🔴 | 세션 탈취 | HttpOnly=False 추가 취약 |
 | 4 | 🔴 | 강제 요청 | same-origin XSS vs CSRF |
 | 5 | 🔴 | 업로드 웹쉘 | 파일 검증/실행 금지 |
-| 6 | 🔴 | 깃 비밀 노출 | 히스토리 잔존·교체 |
+| 6 | 🔴 | 깃 SECRET_KEY→세션 위조 | 서명 쿠키·키 교체(rotate) |
 | 7 | 🔴 | DB 파일 읽기 | SQLite 파일=DB 전체, 해시·암호화 |
 
 > 더 자세한 배경은 `docs/ARCHITECTURE.md`, 조사(방어) 관점은 `docs/INVESTIGATION.md`,

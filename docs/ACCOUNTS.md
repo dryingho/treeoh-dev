@@ -21,10 +21,9 @@
 
 - **`demo_records` 의 가상 고객**: `DemoCustomer.lab_plaintext_password` 는 '평문 저장 위험'
   시연용 필드이며 **인증에 쓰이지 않는다**. 전부 가상 데이터(`example.test`).
-- **Git 노출 시나리오용 '과거 자격 증명'** `app_legacy` / `legacy_pw_exposed_in_git_2019`:
-  `scripts/create_lab_git_history.sh` 의 1차 커밋에 하드코딩되어 "과거 노출 → 교체(rotate)"
-  원칙을 보이는 값이다. **DB 로그인 계정이 아니다** — 이 랩의 DB 는 장고 내장 SQLite 파일
-  (`db.sqlite3`) 하나라 계정/권한이 없다. 값은 `.env`(`LAB_LEAK_DB_USER` /
-  `LAB_LEAK_DB_PASSWORD`) 참고.
+- **Git 노출 시나리오의 비밀 = `DJANGO_SECRET_KEY`**: `scripts/create_lab_git_history.sh` 의
+  1차 커밋에 하드코딩되는 앱 `SECRET_KEY`(`.env` 의 `DJANGO_SECRET_KEY` 와 같은 값). 이 키가
+  유출되면 **운영자 세션 쿠키를 위조**할 수 있다(`scripts/secret_key_demo.py`). 로그인 계정이
+  아니라 서명 키다. DB 는 장고 내장 SQLite 파일 하나라 별도 DB 계정/비밀번호는 없다.
 
 > 모든 비밀번호/계정은 실습 전용이다. 실제 자격 증명을 여기에 적지 않는다.

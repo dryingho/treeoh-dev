@@ -158,12 +158,9 @@ def serve_avatar(request, name):
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     env = dict(os.environ)
     env["LAB_EXEC_DOCROOT"] = str(settings.MEDIA_ROOT)
-    # SQLite 에는 HOST/USER/PASSWORD 가 없으므로 안전하게 꺼낸다(없으면 빈 값).
-    # LAB_LEAK_DB_NAME 은 SQLite 파일 경로가 되어, 웹셸이 그 파일을 직접 읽을 수 있다.
-    env["LAB_LEAK_DB_HOST"] = settings.DATABASES["default"].get("HOST", "")
+    # SQLite 는 DB 파일 하나다. 그 파일 경로를 넘겨주면 실행된 스크립트가 직접 읽어
+    # DB 전체(평문·해시)를 노출할 수 있다(계정/비밀번호 불필요).
     env["LAB_LEAK_DB_NAME"] = str(settings.DATABASES["default"].get("NAME", ""))
-    env["LAB_LEAK_DB_USER"] = settings.LAB_LEAK_DB_USER
-    env["LAB_LEAK_DB_PASSWORD"] = settings.LAB_LEAK_DB_PASSWORD
     # CGI 스타일 입력: GET 은 QUERY_STRING, POST 는 본문을 stdin 으로 전달한다.
     env["QUERY_STRING"] = request.META.get("QUERY_STRING", "")
     env["REQUEST_METHOD"] = request.method
