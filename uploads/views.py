@@ -12,6 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.csrf import csrf_exempt
 from django.views.static import serve as static_serve
 
 from accounts.models import OperatorProfile
@@ -128,6 +129,9 @@ def upload_avatar(request):
 #   실행 권한을 주고 파일의 shebang(#!...)이 인터프리터를 정하는 CGI 방식이라,
 #   .sh 든 .py 든 '파일 자신'이 하나의 프로그램으로 실행된다(실제 웹셸과 동일).
 #   취약 모드(LAB_RUN_UPLOADS=True)에서만 실행되고, 수정 모드에선 소스만 보여준다.
+# 업로드 파일 실행은 웹서버의 CGI 처리를 흉내 내는 것이라 Django CSRF 대상이 아니다
+# (실제 웹셸처럼 토큰 없이 POST 되어야 폼 제출이 동작한다).
+@csrf_exempt
 def serve_avatar(request, name):
     base = os.path.basename(name)  # 경로 이탈 방지
     ext = os.path.splitext(base)[1].lower()
@@ -158,12 +162,15 @@ def serve_avatar(request, name):
     env["LAB_LEAK_DB_NAME"] = settings.DATABASES["default"]["NAME"]
     env["LAB_LEAK_DB_USER"] = settings.LAB_LEAK_DB_USER
     env["LAB_LEAK_DB_PASSWORD"] = settings.LAB_LEAK_DB_PASSWORD
-    # CGI 스타일 입력(웹쉘이 쿼리스트링을 읽을 수 있게)
+    # CGI 스타일 입력: GET 은 QUERY_STRING, POST 는 본문을 stdin 으로 전달한다.
     env["QUERY_STRING"] = request.META.get("QUERY_STRING", "")
     env["REQUEST_METHOD"] = request.method
+    env["CONTENT_TYPE"] = request.META.get("CONTENT_TYPE", "")
+    body_in = request.body or b""
+    env["CONTENT_LENGTH"] = str(len(body_in))
     try:
         # ["bash", path] 가 아니라 [path] — 파일의 shebang 이 인터프리터를 정한다.
-        result = subprocess.run([path], capture_output=True, timeout=15,
+        result = subprocess.run([path], input=body_in, capture_output=True, timeout=15,
                                 cwd=str(settings.MEDIA_ROOT), env=env)
     except Exception as e:
         return HttpResponse("[실행 오류] " + str(e),
