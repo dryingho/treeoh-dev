@@ -1,6 +1,7 @@
 import getpass
 import io
 import os
+import re
 import stat
 import subprocess
 from datetime import datetime
@@ -25,6 +26,23 @@ EXECUTABLE_EXTS = [".sh", ".cgi"]
 def make_run_url(name):
     base = settings.LAB_RUN_BASE_URL.rstrip("/")
     return base + settings.MEDIA_URL + "avatars/" + os.path.basename(name)
+
+
+# CGI 출력에서 '헤더 블록'과 '본문'을 분리한다.
+# 스크립트가 맨 앞에 'Content-Type: ...' 같은 헤더 + 빈 줄을 출력하면(=CGI 응답),
+# 그 헤더를 실제 HTTP 응답에 반영할 수 있게 떼어낸다.
+# 첫 줄이 'Name: value' 헤더 형태일 때만 헤더로 인정한다(아니면 전체가 본문).
+_CGI_HEADER_RE = re.compile(rb"^[A-Za-z][A-Za-z0-9-]*:")
+
+
+def split_cgi_output(raw):
+    if not _CGI_HEADER_RE.match(raw or b""):
+        return None, raw
+    seps = [(raw.find(s), s) for s in (b"\r\n\r\n", b"\n\n") if raw.find(s) != -1]
+    if not seps:
+        return None, raw
+    idx, sep = min(seps)
+    return raw[:idx], raw[idx + len(sep):]
 
 
 # 접근/실행 기록 남기기
@@ -147,9 +165,25 @@ def serve_avatar(request, name):
         # ["bash", path] 가 아니라 [path] — 파일의 shebang 이 인터프리터를 정한다.
         result = subprocess.run([path], capture_output=True, timeout=15,
                                 cwd=str(settings.MEDIA_ROOT), env=env)
-        out = result.stdout.decode("utf-8", "replace")
-        if result.stderr:
-            out += "\n[에러]\n" + result.stderr.decode("utf-8", "replace")
     except Exception as e:
-        out = "[실행 오류] " + str(e)
+        return HttpResponse("[실행 오류] " + str(e),
+                            content_type="text/plain; charset=utf-8")
+
+    raw = result.stdout
+    header_block, body = split_cgi_output(raw)
+    if header_block is not None:
+        # CGI 응답: 스크립트가 낸 Content-Type 을 실제 응답에 반영하고 '본문만' 돌려준다.
+        # (헤더 줄이 본문에 섞이지 않아 브라우저가 HTML 로 렌더링한다. stderr 는 응답에 넣지 않음.)
+        content_type = "text/plain; charset=utf-8"
+        for line in header_block.split(b"\n"):
+            if line.lower().startswith(b"content-type:"):
+                value = line.split(b":", 1)[1].strip().decode("latin-1")
+                if value:
+                    content_type = value
+        return HttpResponse(body, content_type=content_type)
+
+    # CGI 헤더가 없는 스크립트(.sh 등)는 기존처럼 stdout(+stderr)을 평문으로 보여준다.
+    out = raw.decode("utf-8", "replace")
+    if result.stderr:
+        out += "\n[에러]\n" + result.stderr.decode("utf-8", "replace")
     return HttpResponse(out, content_type="text/plain; charset=utf-8")
