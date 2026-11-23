@@ -38,9 +38,10 @@ MOCK_TITLE = "오주성 포트폴리오 사이트 대학생한테 다 털렸죠?
 MOCK_BODY = "알파메일인척 하더니 부러웠는데 꼴좋다"
 
 # 공지글에 남길 '실패한 XSS' 흔적 댓글 — 힌트용.
-# 꺾쇠를 HTML 엔티티로 저장해, |safe 로 렌더해도 '실행되지 않고 글자로만' 보인다
-# (= 공격 시도가 막혔던 흔적처럼 보인다). 진짜 취약점은 다른 글의 댓글에서 터진다.
-FAILED_XSS_COMMENT = "테스트... &lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt; 어 여긴 안 먹히네"
+# 'script' 를 'scirpt' 로 오타내서 공격이 실패한 것처럼 보인다.
+# 꺾쇠를 HTML 엔티티로 저장해, |safe 로 렌더해도 오타까지 '글자 그대로' 보인다.
+# 진짜 취약점(올바른 <script>)은 다른 글의 댓글에서 터진다.
+FAILED_XSS_COMMENT = "&lt;scirpt&gt;alert(&#39;xss&#39;)&lt;/script&gt;"
 
 
 class Command(BaseCommand):
