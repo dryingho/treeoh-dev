@@ -12,14 +12,15 @@
                    │   ├─ 포트폴리오/게시판/운영자 패널            │
                    │   ├─ /media/avatars/<파일> → 업로드 파일 직접 실행│
                    │   └─► shared/uploads (avatars/, _evidence/)  │
-                   │          └──► PostgreSQL(localhost only)      │
+                   │          └──► SQLite 파일(db.sqlite3)         │
                    └──────────────────────────────────────────────┘
 ```
 
 - **Django (`:8000`, `scripts/run_web.sh`)**: 포트폴리오/게시판/운영자 패널에 더해,
   업로드한 `.sh/.cgi` 를 `/media/avatars/<파일>` 에서 **직접 실행**한다(취약 모드만).
   별도 실행 서버는 없다. Django 를 **비(非)root** 로 실행해 실행 계정을 증거로 남긴다.
-- **PostgreSQL**: `listen_addresses=localhost` → **호스트/외부에서 직접 접속 불가**.
+- **DB**: 장고 내장 **SQLite 파일 하나**(`db.sqlite3`). 별도 DB 서버/계정/네트워크 포트가
+  없다. 즉 DB 유출은 "계정 권한 범위"가 아니라 **그 파일을 읽을 수 있는가**로 갈린다.
 - 외부 CDN/외부 수집 서버에 의존하지 않는다. 정적 파일/CSS 전부 로컬. **PHP·Docker 미사용.**
 
 ## 2. Django 앱 (책임 분리)
@@ -72,8 +73,9 @@
   실행하고 출력을 돌려준다. 실행은 **취약 모드(`LAB_RUN_UPLOADS=True`)에서만**.
 - **URL 연결**: 업로드 저장 시 `served_url = http://localhost:8000/media/avatars/<파일>` 기록.
 - **실행 권한/격리**: Django 프로세스 계정으로 실행된다 → **Django 를 비(非)root 로 실행**해야
-  실행 계정이 제한된다. 실행 스크립트에는 **최소 권한 DB 계정**만 환경변수로 전달한다.
-  경로 이탈 방지(`avatars/` 하위·파일명만)로 임의 파일 실행을 막는다.
+  실행 계정이 제한된다. 실행 스크립트에는 **SQLite DB 파일 경로**가 환경변수(`LAB_LEAK_DB_NAME`)로
+  전달되며, 그 파일을 읽으면 DB 전체가 노출된다(§E). 경로 이탈 방지(`avatars/` 하위·파일명만)로
+  임의 파일 실행을 막는다.
 - **검증 방식**: 리버스 셸 불필요. `whoami`·`id`·`hostname` 와 `_evidence/pwned_*.txt`
   증거 파일로 확인. 수정 모드(`LAB_RUN_UPLOADS=False`)에서는 실행 대신 평문 소스만 반환된다.
 - **단계 분리**: ① 파일 저장(`UploadRecord`, 디스크) ② 파일 접근(`_evidence/exec_access.log`)
@@ -90,18 +92,24 @@
 ### (D) Git 이력의 자격 증명 노출
 - `scripts/create_lab_git_history.sh` 가 **1차 커밋(하드코딩) → 2차 커밋(환경 변수)** 의
   이력을 만든다. 과거 커밋에 옛 값이 남는다.
-- 과거 값은 **현재 실습 DB 에서도 유효**(교체 전)하여, 파일에서 지우는 것과 실제
-  교체(rotate)의 차이를 보인다(`scripts/rotate_leak_credential.sql`).
+- 교훈은 **"파일에서 지워도 과거 커밋에는 영구히 남는다 → 노출된 비밀은 값 자체를 교체(rotate)
+  해야 무효화된다"** 는 일반 원칙이다(비밀번호 재설정, `SECRET_KEY` 재발급 등). 랩이 SQLite 로
+  전환되어 DB 계정/비밀번호가 없으므로, DB 전체 노출로 이어지는 구체적 경로는 §E(파일 읽기)다.
 - **확보 경로(기본)**: 서버의 실습 프로젝트 디렉터리에 `.git` 이 남아 있는 경우.
   외부 GitHub 에 비밀을 게시하지 않는다.
 
-### (E) DB 유출 범위
+### (E) DB 유출 범위 — SQLite 는 파일 하나
+- DB 는 장고 내장 **SQLite 파일**(`db.sqlite3`)이다. **계정/권한(GRANT) 경계가 없으므로**
+  "최소 권한 계정이 일부 테이블만 본다"는 범위 제한이 성립하지 않는다.
 - Django 로그인 계정(`auth_user`)은 **기본 해시(PBKDF2)** 유지.
 - `DemoCustomer` 는 가상 이름/`example.test` 이메일/가상 연락처/민감 메모/**실습용 평문
   비밀번호**(인증 미사용)를 가진다.
-- 유출 계정 `app_legacy` 는 **`demo_records_democustomer` 만 SELECT** 가능. `auth_user`
-  등은 권한이 없어 **거부**된다. 즉 평문 저장 사실만으로 "DB 전체 유출"로 결론내지 않는다.
-- `scripts/leak_demo.py` 가 범위 내 조회 성공/범위 밖 거부/행 수/샘플을 증거 파일로 남긴다.
+- **파일을 읽을 수 있으면 DB 전체가 노출**된다 — `demo_records` 의 평문 비밀번호뿐 아니라
+  `auth_user` 의 로그인 해시까지 함께 드러난다. 즉 이 랩의 DB 유출은 **RCE/파일 읽기**(§B)로
+  `db.sqlite3` 에 접근하는 순간 **전체 노출**로 이어진다.
+- `scripts/leak_demo.py`(및 실행된 `webshell.sh`)가 파일을 직접 읽어 테이블별 행 수와
+  평문/해시 샘플을 **증거 파일**(`_evidence/leak_scope_*.txt`)로 남긴다.
+- 방어는 범위 축소가 아니라 **파일 접근 차단(RCE 차단·OS 파일 권한) + 해시·암호화**(심층 방어)다.
 
 ## 5. 모의(simulation) 처리 요약
 

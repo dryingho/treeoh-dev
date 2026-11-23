@@ -80,20 +80,21 @@
 - **확인 로그**: `git log -p` 출력(=조사자가 복구한 '사실').
 - **실패 원인**: 저장소 미생성 또는 `.git` 부재.
 
-## 단계 7. 가상 DB 데이터 조회 (유출 범위)
-- **선행 조건**: 단계 6 에서 복구한 자격 증명(app_legacy).
+## 단계 7. 가상 DB 데이터 조회 (유출 범위 = DB 전체)
+- **선행 조건**: 단계 5 의 서버 측 실행(RCE)으로 서버 파일 접근이 가능한 상태.
 - **수행 위치**: 서버(또는 업로드한 `webshell.sh` 가 실행될 때 자동으로도 수행됨).
-- **수행 내용**:
+- **수행 내용**: DB 는 장고 내장 **SQLite 파일**(`db.sqlite3`) 하나다. 계정/권한이 없으므로
+  **파일을 읽으면 DB 전체가 열린다.**
   ```bash
-  python scripts/leak_demo.py --host 127.0.0.1 --dbname portfolio_lab \
-    --user app_legacy --password legacy_pw_exposed_in_git_2019
+  python scripts/leak_demo.py            # db.sqlite3 를 직접 읽는다(계정/비밀번호 불필요)
   ```
-  (또는 단계 5 의 `webshell.sh` 가 이미 범위 검증을 수행)
+  (또는 단계 5 의 `webshell.sh` 가 이미 파일을 읽어 범위를 보여줌)
 - **기대 결과**:
-  - `demo_records_democustomer`: 조회 성공(행 수/샘플) — **유출 범위 내**
-  - `auth_user`: **권한 거부** — 유출 범위 밖
+  - `demo_records_democustomer`: 조회 성공(행 수/샘플, **평문 비밀번호** 포함)
+  - `auth_user`: **함께 읽힘**(로그인 **해시**까지 노출) — 범위 제한 없음
 - **확인 로그(증거)**: `shared/uploads/_evidence/leak_scope_*.txt`
-- **실패 원인**: 자격 증명이 이미 교체(rotate)됐으면 접속 실패(수정 모드에서 정상).
+- **실패 원인**: 수정 모드(`LAB_RUN_UPLOADS=False`)면 단계 5 에서 실행이 막혀 파일 접근 경로가
+  끊긴다. 또는 `db.sqlite3` 파일 권한이 실행 계정에 없으면 읽기 실패.
 
 ---
 
@@ -106,4 +107,4 @@
 | 4 업로드 | `UploadRecord`, `avatars/webshell.sh` |
 | 5 실행 | `_evidence/exec_access.log`, `_evidence/pwned_*.txt`(whoami=Django 실행 계정) |
 | 6 Git | `git log -p` 의 과거 `DB_PASSWORD` |
-| 7 유출 | `_evidence/leak_scope_*.txt`(범위 내 성공/범위 밖 거부) |
+| 7 유출 | `_evidence/leak_scope_*.txt`(파일 읽기 → 평문+해시 전체 노출) |

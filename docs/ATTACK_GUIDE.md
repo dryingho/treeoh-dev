@@ -162,26 +162,31 @@ git -C git_exposure_demo log -p -- deploy/db_config.py | grep -n DB_PASSWORD
 **왜 되나요?** 파일에서 지워도 깃 히스토리에는 그대로 남기 때문. `.git` 이 노출되면 복구된다.
 
 **막는 법:** 비밀을 코드에 넣지 않기, 노출됐다면 **값을 교체(rotate)** 하기
-(`scripts/rotate_leak_credential.sql`). 파일에서 지우는 것만으론 부족.
+(비밀번호 재설정, `DJANGO_SECRET_KEY` 재발급 등). 파일에서 지우는 것만으론 부족.
 
 ---
 
-## 레벨 7 🔴 — 훔친 계정으로 DB 조회 (유출 '범위' 확인)
+## 레벨 7 🔴 — DB 파일 읽기 (유출 '범위' = DB 전체)
 
-**방법 (서버에서, 레벨 6 에서 찾은 계정으로):**
+이 랩의 DB 는 장고 내장 **SQLite 파일 하나**(`db.sqlite3`)다. DB 계정/권한이 없어서,
+**파일을 읽을 수 있으면 DB 전체가 그대로 열린다.** (레벨 5 의 웹셸로 서버 파일에 접근 가능.)
+
+**방법 (서버에서):**
 ```bash
-python scripts/leak_demo.py --host 127.0.0.1 --dbname portfolio_lab \
-  --user app_legacy --password <깃에서 찾은 비밀번호>
+python scripts/leak_demo.py            # db.sqlite3 를 직접 읽는다(계정/비밀번호 불필요)
 ```
+(레벨 5 의 `webshell.sh` 가 실행될 때 이미 파일을 읽어 같은 내용을 보여준다.)
 
 **기대 결과:**
-- `demo_records_democustomer` 조회 **성공** (유출 범위 안).
-- `auth_user` 는 **권한 거부** (유출 범위 밖).
+- `demo_records_democustomer` 조회 **성공** — 가상 고객 + **평문 비밀번호**.
+- `auth_user` 도 **함께 읽힘** — 로그인 **해시(PBKDF2)** 까지 노출.
+- 즉 **범위 제한이 없다**(일부 테이블만 보이는 게 아니다).
 
-**교훈:** 비밀번호가 평문으로 있어도, 그 계정 권한이 작으면 유출 범위가 제한된다.
-→ "평문 저장 봤다 = DB 전체 털렸다" 가 **아니다**.
+**교훈:** SQLite 는 파일 하나라 "최소 권한으로 범위를 좁히기"가 불가능하다.
+→ 핵심은 **① 파일을 못 읽게 하고(RCE 차단·OS 권한)**, **② 털려도 가치가 낮도록(해시·암호화)**.
 
-**막는 법:** 최소 권한 계정, 복원 필요 데이터는 접근통제/암호화로 보호.
+**막는 법:** 업로드 파일 실행(RCE) 차단 + `db.sqlite3` 파일 권한 최소화, 비밀번호 해시,
+복원 필요 데이터는 암호화·접근통제로 보호.
 
 ---
 
@@ -195,7 +200,7 @@ python scripts/leak_demo.py --host 127.0.0.1 --dbname portfolio_lab \
 | 4 | 🔴 | 강제 요청 | same-origin XSS vs CSRF |
 | 5 | 🔴 | 업로드 웹쉘 | 파일 검증/실행 금지 |
 | 6 | 🔴 | 깃 비밀 노출 | 히스토리 잔존·교체 |
-| 7 | 🔴 | DB 유출 범위 | 최소 권한 |
+| 7 | 🔴 | DB 파일 읽기 | SQLite 파일=DB 전체, 해시·암호화 |
 
 > 더 자세한 배경은 `docs/ARCHITECTURE.md`, 조사(방어) 관점은 `docs/INVESTIGATION.md`,
 > 막는 방법 모음은 `docs/FIX_MODE.md` 참고.

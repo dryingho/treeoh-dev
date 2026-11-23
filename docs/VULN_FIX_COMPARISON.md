@@ -227,8 +227,8 @@ def record_list(request):
 
 ## 6. Git 과거 커밋의 자격 증명 노출
 
-**위치**: `scripts/create_lab_git_history.sh`, `scripts/rotate_leak_credential.sql`
-**원인**: DB 자격 증명을 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도 **과거 커밋에 값이 그대로 남는다**.
+**위치**: `scripts/create_lab_git_history.sh`
+**원인**: 비밀(DB 자격 증명 등)을 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도 **과거 커밋에 값이 그대로 남는다**.
 
 ```python
 # 1차 커밋(2019): 하드코딩 — 과거 커밋에 영구히 남는 값
@@ -238,15 +238,15 @@ DB_PASSWORD = "legacy_pw_exposed_in_git_2019"   # TODO: 환경 변수로 이동 
 DB_PASSWORD = os.environ["LAB_LEAK_DB_PASSWORD"]
 ```
 
-```sql
--- 올바른 대응: 파일에서 지우는 것(1차)만으론 부족. 값을 '교체(rotate)'해야 무효화됨
-ALTER ROLE app_legacy PASSWORD 'rotated_pw_after_incident';
-```
-
 | 대응 | 과거 노출 값의 유효성 |
 |---|---|
-| 파일에서만 삭제 | 여전히 **유효**(과거 커밋 + 실제 DB) |
-| **자격 증명 교체(rotate)** | 과거 값 **무효화**(로그인 실패) |
+| 파일에서만 삭제 | 여전히 **유효**(과거 커밋에 영구 잔존) |
+| **비밀 교체(rotate)** | 과거 값 **무효화** |
+
+> 핵심은 "파일에서 지웠다 = 안전"이 **아니라는** 점이다. 노출된 비밀은 **값 자체를 교체**해야
+> 무효화된다(DB 비밀번호라면 재설정, `DJANGO_SECRET_KEY` 라면 재발급 등). 이 랩은 과거
+> PostgreSQL 시절의 자격 증명을 예시로 남겨 "히스토리 잔존 + 교체" 원칙을 보인다. 현재
+> SQLite 로 전환된 랩에서 **DB 전체 노출로 이어지는 구체적 경로는 §7(파일 읽기)** 이다.
 
 **방어 방법**
 - 비밀은 **처음부터 커밋 금지**: `.env`/시크릿 매니저 + `.gitignore` + **사전 차단 훅/스캐너**(git-secrets, gitleaks).
@@ -255,29 +255,43 @@ ALTER ROLE app_legacy PASSWORD 'rotated_pw_after_incident';
 
 ---
 
-## 7. DB 과다 권한 (최소 권한 원칙)
+## 7. DB 파일 노출 — SQLite 는 파일 하나 (유출 범위)
 
-**위치**: `scripts/grant_least_privilege.sql`
-**원인/대응**: 유출 시 피해 범위는 **그 계정의 권한 범위**로 결정된다. 레거시 계정을 **최소 권한**으로 제한.
+**위치**: `config/settings/base.py`(`DATABASES`), `scripts/leak_demo.py`, `attack/webshell.sh`
+**원인/성격**: 장고 내장 **SQLite 는 DB 서버/계정/권한(GRANT)이 없고 `db.sqlite3` 파일 하나**다.
+따라서 유출 범위는 "계정 권한"이 아니라 **파일 접근 가능 여부**로 결정된다 —
+**파일을 읽을 수 있으면 DB 전체가 그대로 노출**된다.
 
-```sql
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_legacy;
-GRANT CONNECT ON DATABASE portfolio_lab TO app_legacy;
-GRANT USAGE  ON SCHEMA public TO app_legacy;
-
-GRANT SELECT ON demo_records_democustomer TO app_legacy;   -- 유출 범위: 이 테이블만
--- auth_user, operator_panel_auditlog, board_comment 등은 '일부러' 미부여(범위 밖 증명)
+```python
+# config/settings/base.py — DB 는 파일 하나(db.sqlite3). 계정/권한 경계가 없다.
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": os.environ.get("LAB_SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
+    }
+}
 ```
 
-| 계정 권한 | 유출 시 접근 가능 범위 |
-|---|---|
-| 과다 권한 | 전 테이블(인증정보·로그 포함) |
-| **최소 권한(app_legacy)** | `demo_records_democustomer` **SELECT 만** / 그 외 **거부** |
+```python
+# leak_demo.py / webshell.sh — 계정·비밀번호 없이 파일만 읽으면 전부 열린다
+conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True)   # 권한 경계 없음
+#   demo_records_democustomer : 가상 고객 + '평문 비밀번호'
+#   auth_user                 : 로그인 '해시(PBKDF2)'  ← 함께 노출
+```
+
+| DB 구조 | 유출 시 접근 범위 | 유출 조건 |
+|---|---|---|
+| PostgreSQL(계정/권한) | 계정 권한 범위로 제한 가능 | DB 접속 + 계정 자격 |
+| **SQLite(파일 하나)** | **DB 전체**(인증 해시·평문·로그 전부) | **파일 읽기 가능**(RCE/파일 읽기) |
 
 **방어 방법**
-- 애플리케이션/작업별 **전용 계정 + 필요한 테이블·동작에만 권한**(읽기/쓰기 분리).
-- 권한은 **기본 거부 후 명시 허용**. 정기 **권한 리뷰**.
-- 네트워크·방화벽으로 DB 접근 출처 제한(심층 방어).
+- **1차: 파일을 읽히지 않게 한다** — RCE/임의 파일 읽기 자체를 차단(§3·§4)하는 것이 최선.
+- `db.sqlite3` 의 **OS 파일 권한을 최소화**(앱 실행 계정만 읽기, 웹 루트 밖에 배치).
+- 파일을 털려도 피해를 줄이는 **심층 방어**: 비밀번호는 **해시**(§5), 복원 필요한 PII 는 **암호화 저장**.
+- 백업 파일(`db.sqlite3` 사본)도 같은 민감도로 취급 — 접근 통제·암호화.
+
+> 요지: SQLite 에선 "최소 권한으로 범위를 좁힌다"가 성립하지 않는다. 범위를 좁히는 대신
+> **파일 접근을 막고(RCE 차단·OS 권한)**, **털려도 가치가 낮도록(해시·암호화)** 설계한다.
 
 ---
 
@@ -291,7 +305,7 @@ GRANT SELECT ON demo_records_democustomer TO app_legacy;   -- 유출 범위: 이
 | 서버 실행(RCE) | 업로드 경로 실행 금지 | 샌드박스, OS 권한 최소화 |
 | 평문/PII | 비밀번호 해시 | 암호화·접근통제·감사 |
 | Git 노출 | 비밀 커밋 금지 | 교체(rotate), 스캐너 |
-| DB 과다권한 | 최소 권한 | 기본 거부, 접근 출처 제한 |
+| DB 파일 노출(SQLite) | RCE/파일 읽기 차단 | 파일 OS 권한 최소화, 해시·암호화 |
 
 ## 부록 B. 모드 전환 방법
 
@@ -300,13 +314,11 @@ GRANT SELECT ON demo_records_democustomer TO app_legacy;   -- 유출 범위: 이
 #   취약: DJANGO_SETTINGS_MODULE=config.settings.vulnerable
 #   수정: DJANGO_SETTINGS_MODULE=config.settings.fixed   (업로드 실행도 자동 OFF)
 bash scripts/run_web.sh
-
-# 자격 증명 교체 / 최소 권한 적용(수정 대응)
-PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" \
-  -d "$POSTGRES_DB" -f scripts/rotate_leak_credential.sql
-PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" \
-  -d "$POSTGRES_DB" -f scripts/grant_least_privilege.sql
 ```
+
+> DB 는 장고 내장 SQLite(`db.sqlite3`) 하나다. 별도 DB 서버/계정이 없으므로
+> `psql`/`GRANT`/`ALTER ROLE` 같은 권한·교체 단계가 없다. DB 유출 방어는
+> §7 처럼 **파일 접근 차단(RCE 차단·OS 권한)과 해시·암호화**로 한다.
 
 > 관련 문서: 공격 절차는 `docs/ATTACK_GUIDE.md`, 조사 절차는 `docs/INVESTIGATION.md`,
 > 완화책 매핑은 `docs/FIX_MODE.md` 참고.

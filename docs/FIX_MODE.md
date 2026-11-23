@@ -12,8 +12,8 @@
 | 강제 요청 | SameSite 강화(+토큰) | cross-site 자동 전송 억제 | `SESSION_COOKIE_SAMESITE="Strict"` |
 | 업로드 | 이미지 검증 + 재인코딩 | **저장** 전 거부/정화 | `LAB_UPLOAD_VALIDATE_IMAGE=True` |
 | 서버 실행 | 업로드 파일 실행 차단 | Django 가 실행 거부(소스만) | `LAB_RUN_UPLOADS=False` |
-| Git 자격 증명 | **교체(rotate)** | 과거 값 무효화 | `scripts/rotate_leak_credential.sql` |
-| DB 유출 | 최소 권한 계정 | 범위 밖 테이블 거부 | `grant_least_privilege.sql` |
+| Git 자격 증명 | **교체(rotate)** | 과거 값 무효화 | 일반 원칙(비밀 재설정/`SECRET_KEY` 재발급) |
+| DB 파일 노출 | 파일 접근 차단 + 해시·암호화 | RCE/파일 읽기 차단, 평문 제거 | `LAB_RUN_UPLOADS=False` + 파일 OS 권한 |
 
 ## 단계별 "어디서 막히나" (반복 시연)
 
@@ -26,11 +26,13 @@
    재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
 5. **서버 실행**: 설령 파일이 있어도 `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 이
    실행하지 않고 **평문 소스**만 반환한다. `pwned_*.txt` 가 생성되지 않는다.
-6. **Git 자격 증명**: `rotate_leak_credential.sql` 적용 후 과거 비밀번호로 접속하면
-   `leak_demo.py` 가 **접속 실패**를 보고한다(= 교체 완료). 파일에서 지우기만 한 상태와
-   대비된다.
-7. **DB 유출 범위**: 최소 권한이 유지되므로 `auth_user` 는 여전히 거부. 평문 필드가 있어도
-   범위가 좁음을 재확인.
+6. **Git 자격 증명**: 노출된 비밀은 **파일에서 지우는 것만으론 과거 커밋에 남는다**. 올바른
+   대응은 **값 자체를 교체(rotate)** 하는 것(비밀번호 재설정, `SECRET_KEY` 재발급 등). SQLite
+   로 전환되어 DB 계정/비밀번호는 없으므로, 여기서는 "교체" 원칙만 재확인한다.
+7. **DB 파일 노출(SQLite)**: SQLite 는 파일 하나라 "최소 권한으로 범위 축소"가 불가능하다.
+   대신 **① 업로드 파일 실행(RCE) 차단**(`LAB_RUN_UPLOADS=False`) → `db.sqlite3` 를 읽는
+   경로가 막히고, **② 비밀번호 해시**(§아래)로 파일이 털려도 평문이 바로 드러나지 않음을
+   재확인. 즉 "범위를 좁힌다"가 아니라 **파일 접근을 막고, 털려도 가치를 낮춘다**.
 
 ## 비밀번호 해시 vs 복원 필요 개인정보 (요구사항 9)
 
@@ -46,14 +48,12 @@
 
 ```bash
 # .env 에서 DJANGO_SETTINGS_MODULE=config.settings.fixed 로 전환 후 web 재기동
-bash scripts/run_web.sh
 # fixed 모드면 업로드 파일 실행(LAB_RUN_UPLOADS)이 자동으로 꺼진다 (별도 설정 불필요)
 bash scripts/run_web.sh
 
-# 자격 증명 교체 적용
-source .venv/bin/activate
-PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" \
-  -d "$POSTGRES_DB" -f scripts/rotate_leak_credential.sql
+# DB 는 SQLite 파일 하나(db.sqlite3)라 DB 서버/계정이 없다.
+# → psql/GRANT/ALTER ROLE 같은 교체·권한 단계가 없다. 파일 노출 방어는
+#   ① 업로드 실행(RCE) 차단(fixed 모드)  ② db.sqlite3 의 OS 파일 권한 최소화 로 한다.
 
 # 반복 시연으로 차단 지점 확인 (DEMO.md 와 동일 절차)
 ```

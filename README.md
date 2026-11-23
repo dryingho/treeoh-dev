@@ -10,7 +10,8 @@
 > 인터넷에 노출하지 마세요. 초기 데이터의 조롱 게시글은 **가상 시나리오 단서**이며
 > 실제 인물/행위를 주장하지 않습니다.
 
-> **Docker 를 사용하지 않습니다.** PostgreSQL + Python venv 기반으로 VM 에서 직접 실행합니다.
+> **Docker 를 사용하지 않습니다.** 장고 내장 **SQLite**(`db.sqlite3`) + Python venv 기반으로
+> VM 에서 직접 실행합니다. 별도 DB 서버/계정이 없습니다.
 
 ---
 
@@ -20,13 +21,11 @@
 |---|---|---|
 | Python | **3.12** (권장) | Django 5.2 LTS 는 3.10–3.13 지원 |
 | Django | **5.2.7 (LTS)** | `requirements.txt` 고정 |
-| PostgreSQL | **16** (VM 네이티브 설치) | `listen_addresses=localhost` 유지 |
-| psycopg | 3.2.x | `psycopg[binary]` |
+| DB | 장고 내장 **SQLite**(`db.sqlite3`) | 별도 DB 서버/계정 없음, 파일 하나 |
 | 실행 서비스 | 순수 Python 3.12 | **PHP·Docker 미사용** |
 
-> 참고: 본 저장소를 만든 개발 호스트는 Python 3.14 였고, 거기서는
-> `makemigrations`/`check`/`compileall` 정적 검증을 위해 최신 `psycopg` 휠을 설치했습니다.
-> **VM 데모 기준은 Python 3.12** 입니다.
+> 참고: DB 는 장고 내장 SQLite 라 별도 설치가 필요 없고 `migrate` 시 `db.sqlite3` 가
+> 생성됩니다(런타임 파일이라 저장소에 커밋하지 않음 — `.gitignore`). **VM 데모 기준은 Python 3.12** 입니다.
 
 ## 1. 공격/수정 전제 요약
 
@@ -38,8 +37,9 @@
 - **업로드 실행**: 업로드한 `.sh/.cgi` 를 **Django 가 `/media/avatars/<파일>` 에서 직접 실행**
   (취약 모드에서만). 증거 파일로 검증, 리버스 셸 없음. Django 를 비(非)root 로 실행할 것.
 - **변조**: 사이트 링크 설정 변경(값/시각 기록). **클릭 시 이동**(자동 리다이렉트 아님).
-- **Git 노출**: 1차 커밋 하드코딩 → 2차 env. 과거 값이 **현재도 유효**(교체 전).
-- **DB 유출 범위**: 최소 권한 계정은 `demo_records` 만 조회. `auth_user` 는 거부.
+- **Git 노출**: 1차 커밋 하드코딩 → 2차 env. 과거 커밋에 값이 **영구 잔존** → 교체(rotate) 필요.
+- **DB 유출 범위**: DB 는 **SQLite 파일 하나**(`db.sqlite3`). 파일을 읽으면 **DB 전체 노출**
+  (평문 비밀번호 + `auth_user` 해시까지). 계정/권한으로 범위를 좁힐 수 없다.
 
 자세한 내용: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -53,13 +53,10 @@ portfolio-incident-lab/
 ├─ templates/ static/                           # Django Templates + 단순 CSS
 │  # 업로드 파일 실행은 Django(uploads 앱 /media/avatars/)가 담당 — 별도 실행 서버 없음
 ├─ scripts/
-│  ├─ setup_vm.sh                  # venv→DB→migrate→최소권한→seed (네이티브 설치)
+│  ├─ setup_vm.sh                  # venv→migrate→seed (네이티브 설치, SQLite)
 │  ├─ run_web.sh                   # Django 실행(:8000)
-│  ├─ init_db_native.sql           # DB 역할/DB 생성(수동 참고)
-│  ├─ grant_least_privilege.sql    # 최소 권한 부여(수동 참고)
-│  ├─ rotate_leak_credential.sql   # 자격 증명 교체(수정)
 │  ├─ create_lab_git_history.sh    # Git 이력(자격 증명 노출) 생성
-│  └─ leak_demo.py                 # DB 유출 범위 검증
+│  └─ leak_demo.py                 # DB 유출 범위 검증(db.sqlite3 직접 읽기)
 ├─ deploy/systemd/                  # (선택) systemd 유닛 + 비관리자 실행 안내
 ├─ attack/                          # 실습 payload(수동, 자동 성공 버튼 아님)
 │  ├─ webshell.sh  xss_forced_action.txt  xss_session_theft.txt
@@ -73,18 +70,18 @@ portfolio-incident-lab/
 > 전제: Ubuntu 등 리눅스 VM. **일반(비root) 사용자**로 로그인. 아래 패키지 설치.
 
 ```bash
-# 0) 시스템 패키지
+# 0) 시스템 패키지 (DB 는 장고 내장 SQLite — 별도 DB 서버 설치 불필요)
 sudo apt update
-sudo apt install -y python3.12 python3.12-venv postgresql-16 postgresql-client git
+sudo apt install -y python3.12 python3.12-venv git
 # (배포판에 3.12 패키지가 없으면 deadsnakes PPA 등으로 설치)
 
 # 1) 환경 변수
 cp .env.example .env            # 값은 전부 실습용 가짜. 필요 시 비밀번호만 변경
-#   POSTGRES_HOST=127.0.0.1, DJANGO_SETTINGS_MODULE=config.settings.vulnerable
+#   DJANGO_SETTINGS_MODULE=config.settings.vulnerable
 
-# 2) 설치 (venv/의존성/DB/역할/마이그레이션/최소권한/seed 를 한 번에)
+# 2) 설치 (venv/의존성/마이그레이션/seed 를 한 번에. migrate 시 db.sqlite3 생성)
 bash scripts/setup_vm.sh
-#   내부에서 'sudo -u postgres psql' 로 DB 역할/DB 를 생성하므로 sudo 권한이 필요
+#   SQLite 파일 하나라 DB 서버/역할 생성이 없어 sudo 가 필요 없다
 
 # 3) 서버 실행 (업로드 파일 실행도 Django 가 담당 — 별도 실행 서버 없음)
 bash scripts/run_web.sh          # Django   http://localhost:8000
@@ -114,12 +111,11 @@ python manage.py reset_lab --seed
 ```bash
 # .env 수정: DJANGO_SETTINGS_MODULE=config.settings.fixed
 # -> 이러면 업로드 파일 실행(LAB_RUN_UPLOADS)이 꺼져서 실행 대신 소스만 보인다
+#    (= db.sqlite3 를 읽는 RCE 경로가 막힌다)
 bash scripts/run_web.sh
 
-# 자격 증명 교체(과거 노출 값 무효화)
-source .venv/bin/activate
-PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" \
-  -d "$POSTGRES_DB" -f scripts/rotate_leak_credential.sql
+# DB 는 SQLite 파일 하나라 DB 계정/비밀번호 교체 단계가 없다.
+# Git 노출 비밀의 '교체(rotate)'는 일반 원칙으로만 다룬다(DJANGO_SECRET_KEY 재발급 등).
 
 # 같은 시연 반복 → docs/FIX_MODE.md 의 "어디서 막히나" 확인
 ```
@@ -137,7 +133,8 @@ python manage.py lab_status    # 현재 모드/플래그/흔적 수치/증거 �
 
 ## 5. 검증: 실제 실행한 것 vs 실행하지 못한 것
 
-본 산출물은 **Windows 개발 호스트(PostgreSQL/리눅스 서비스 없음)** 에서 작성되었습니다.
+본 산출물은 **Windows 개발 호스트(리눅스 런타임 서비스 없음)** 에서 작성되었습니다.
+(DB 는 장고 내장 SQLite 라 별도 DB 서버 없이 정적 검증이 가능합니다.)
 
 ### ✅ 실제로 실행·검증함 (이 저장소 작성 환경)
 - `python manage.py makemigrations` → 7개 앱 마이그레이션 생성 완료(저장소 포함).
@@ -145,16 +142,17 @@ python manage.py lab_status    # 현재 모드/플래그/흔적 수치/증거 �
 - `python -m compileall` (전체 앱 + `leak_demo.py` + `manage.py`) → **통과**.
 
 ### ⛔ 아직 실행하지 못함 (리눅스 VM 에서 수행 필요)
-- `scripts/setup_vm.sh` 전체(로컬 PostgreSQL 연결·`migrate`·최소 권한 `GRANT`·`seed`).
+- `scripts/setup_vm.sh` 전체(venv·`migrate`(= `db.sqlite3` 생성)·`seed`).
 - `run_web.sh` 런타임, 저장형 XSS 브라우저 트리거, 세션 쿠키 수집,
   업로드→**Django 의 서버 측 실행**(`/media/avatars/`, `pwned_*.txt`),
-  `create_lab_git_history.sh`(이 호스트에 `git` 없음), `leak_demo.py` 의 실제 DB 조회.
+  `create_lab_git_history.sh`(이 호스트에 `git` 없음), `leak_demo.py` 의 `db.sqlite3` 읽기.
 
 > **코드/구성/마이그레이션/문서**는 정적 검증을 통과했고, **런타임 공격·조사 시연**은
 > 위 "빈 VM 설치·시연" 절차대로 리눅스 VM 에서 수행하면 됩니다.
 
 ## 6. 안전 경계 (설계상 보장)
-- PostgreSQL 은 `localhost` 만 바인딩(호스트/외부 미공개). `ss -lntp | grep 5432` 로 확인.
+- DB 는 장고 내장 **SQLite 파일**(`db.sqlite3`) — 네트워크 포트가 없어 외부에서 DB 에 직접
+  접속할 수 없다. 대신 파일 자체가 유출 대상이므로 OS 파일 권한을 최소화한다(§DB 유출 범위).
 - 외부 CDN/수집 서버 미사용, 리버스 셸 없음.
 - 업로드 파일 실행은 **취약 모드(LAB_RUN_UPLOADS)에서만**, `avatars/` 폴더의 `.sh/.cgi` 로 한정.
   Django 를 **비(非)root** 로 실행해 실행 계정을 증거로 남긴다. 수정 모드에선 실행이 꺼진다.

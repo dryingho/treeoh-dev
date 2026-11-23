@@ -117,7 +117,8 @@ LAB_RUN_BASE_URL = os.environ.get("LAB_RUN_BASE_URL", "http://localhost:8000")
 # True 면 /media/avatars/<파일>(.sh/.cgi) 에 접속할 때 '파일 자신'을 실행한다 (취약).
 LAB_RUN_UPLOADS = False
 
-# 유출용 최소 권한 DB 계정 (실행된 스크립트가 DB 범위를 확인할 때 씀)
+# Git 노출 시나리오용 '과거 자격 증명' (create_lab_git_history.sh 의 1차 커밋에 하드코딩).
+# SQLite 전환으로 DB 계정은 아니며, "비밀 커밋→교체(rotate)" 원칙 예시로만 쓰인다.
 LAB_LEAK_DB_USER = os.environ.get("LAB_LEAK_DB_USER", "app_legacy")
 LAB_LEAK_DB_PASSWORD = os.environ.get("LAB_LEAK_DB_PASSWORD", "legacy_pw_exposed_in_git_2019")
 

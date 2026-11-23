@@ -4,7 +4,7 @@
 #       VM 데모 기준은 Python 3.12 입니다. (README 호환성 표 참고)
 
 Django==5.2.7
-psycopg[binary]==3.2.3
+# DB 는 장고 내장 SQLite(파이썬 표준 라이브러리)라 별도 DB 드라이버가 필요 없다.
 python-dotenv==1.0.1
 Pillow==11.0.0
 gunicorn==23.0.0

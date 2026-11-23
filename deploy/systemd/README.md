@@ -10,12 +10,12 @@ Docker 없이 VM 에서 Django 를 서비스로 상시 실행하려면 사용한
 sudo mkdir -p /opt/portfolio-incident-lab
 sudo cp -r . /opt/portfolio-incident-lab/
 cd /opt/portfolio-incident-lab
-sudo cp .env.example .env            # 값 확인/수정 (POSTGRES_HOST=127.0.0.1)
+sudo cp .env.example .env            # 값 확인/수정 (DB 는 SQLite 파일 — 서버 설정 불필요)
 
 # 2) 실행 사용자(비관리자) — 반드시 비(非)root
 sudo useradd --system --shell /usr/sbin/nologin labuser || true
 
-# 3) 초기 설치(venv/DB/seed) — labuser 권한으로
+# 3) 초기 설치(venv/migrate/seed) — labuser 권한으로. migrate 시 db.sqlite3 생성
 sudo -u labuser bash scripts/setup_vm.sh
 ```
 
@@ -36,6 +36,11 @@ sudo systemctl status portfolio-lab-web
 업로드한 `.sh` 는 Django 프로세스 계정으로 실행된다. 반드시 `labuser` 같은 비관리자
 계정으로 띄워, 실행 계정이 제한되고 그 계정이 증거(`whoami`)로 남도록 한다.
 
-## DB 외부 미공개 확인
-PostgreSQL 기본 설치는 `listen_addresses='localhost'` 이므로 호스트/외부에서 5432 로
-직접 접속되지 않는다. `ss -lntp | grep 5432` 로 127.0.0.1 바인딩만 있는지 확인한다.
+## DB 파일 보호 확인
+DB 는 장고 내장 **SQLite 파일**(`db.sqlite3`) 하나다. 네트워크 포트가 없어 외부에서 DB 에
+직접 접속할 수 없다. 대신 **파일 자체가 유출 대상**이므로, `labuser`(실행 계정)만 읽도록
+파일 권한을 최소화하고 웹 루트 밖에 둔다:
+```bash
+chmod 600 /opt/portfolio-incident-lab/db.sqlite3
+ls -l /opt/portfolio-incident-lab/db.sqlite3   # labuser 소유·600 확인
+```

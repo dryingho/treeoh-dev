@@ -1,7 +1,7 @@
 [Unit]
 Description=portfolio-incident-lab - Django web (실습)
-After=postgresql.service network.target
-Wants=postgresql.service
+# DB 는 장고 내장 SQLite 파일이라 별도 DB 서비스 의존성이 없다.
+After=network.target
 
 [Service]
 Type=simple

@@ -16,10 +16,13 @@
 #   (기본 대상: ./git_exposure_demo)
 set -euo pipefail
 
+# 참고: 이 스크립트가 만드는 것은 '2019년 레거시 앱'의 가상 Git 저장소다. 그 시절 앱이
+# PostgreSQL 을 쓰던 설정을 재현하므로 아래 값에 DB 명/계정이 등장한다. 요지는 DB 종류가
+# 아니라 '비밀이 과거 커밋에 영구히 남는다'는 점이다(현재 랩 DB 는 SQLite 파일 하나).
 TARGET="${1:-$(pwd)/git_exposure_demo}"
 LEAK_USER="${LAB_LEAK_DB_USER:-app_legacy}"
 LEAK_PW="${LAB_LEAK_DB_PASSWORD:-legacy_pw_exposed_in_git_2019}"
-DB_NAME="${POSTGRES_DB:-portfolio_lab}"
+DB_NAME="portfolio_lab"   # 2019 레거시 저장소의 가상 DB 명(현재 랩과 무관)
 
 echo "[git-history] 대상: $TARGET"
 rm -rf "$TARGET"
