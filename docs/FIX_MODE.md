@@ -7,7 +7,7 @@
 
 | 공격 단계 | 완화책 | 어디서 차단 | 설정/코드 |
 |---|---|---|---|
-| 저장형 XSS | 댓글 자동 이스케이프 | **출력** 시 `{{ body }}`(이스케이프) | `LAB_COMMENTS_RENDER_SAFE=False` |
+| 저장형 XSS | 허용목록 새니타이저 | **출력** 시 `c.safe_body`(정화) | `LAB_COMMENTS_RENDER_SAFE=False` + `board/sanitize.py` |
 | 세션 탈취 | 세션 쿠키 HttpOnly | `document.cookie` 접근 불가 | `SESSION_COOKIE_HTTPONLY=True` |
 | 강제 요청 | SameSite 강화(+토큰) | cross-site 자동 전송 억제 | `SESSION_COOKIE_SAMESITE="Strict"` |
 | 업로드 | 이미지 검증 + 재인코딩 | **저장** 전 거부/정화 | `LAB_UPLOAD_VALIDATE_IMAGE=True` |

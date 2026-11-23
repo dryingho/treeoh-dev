@@ -27,39 +27,63 @@
 
 ## 1. 저장형 XSS (댓글)
 
-**위치**: `templates/board/post_detail.html`, `board/views.py`
-**원인**: 사용자 입력(댓글)을 **출력 시 이스케이프하지 않음**.
+**위치**: `board/sanitize.py`, `board/models.py`, `templates/board/post_detail.html`
+**원인**: 사용자 입력(댓글)을 **정화/인코딩 없이 그대로 출력**.
 
-입력 저장은 두 모드가 동일하다(입력을 그대로 저장). **차이는 출력 단계**에 있다.
+> **학습 포인트**: 수정 모드의 방어를 "Django 자동 이스케이프에 맡기기"가 아니라
+> **코드로 직접 구현한 허용목록 새니타이저**로 둔다. 무엇을 어떻게 걸러내는지
+> 소스에서 바로 보이고, 일부 서식(굵게/링크)은 허용하면서 공격만 제거한다.
+
+입력 저장은 두 모드가 동일하다(원본 저장). **차이는 출력 시점의 정화**에 있다.
 
 ```python
-# board/views.py — 뷰는 플래그 값을 템플릿에 넘길 뿐
-def post_detail(request, pk):
-    ...
-    return render(request, "board/post_detail.html", {
+# board/models.py — 출력용 '정화된' 본문을 코드로 만든다(저장은 원본 유지)
+@property
+def safe_body(self):
+    from .sanitize import sanitize_comment_html
+    return sanitize_comment_html(self.body)
+```
+
+```python
+# board/sanitize.py — 정규식 블랙리스트가 아니라 'HTML 파싱 + 허용목록'으로 재조립
+ALLOWED_TAGS = {"b": set(), "strong": set(), "a": {"href"}, "br": set(), ...}
+SAFE_URL_SCHEMES = {"http", "https", "mailto"}        # javascript:/data: 차단
+
+class _CommentSanitizer(HTMLParser):
+    def _emit_open(self, tag, attrs):
+        if tag not in ALLOWED_TAGS:                    # 허용 안 된 태그(<script> 등)
+            self.out.append(escape(self.get_starttag_text()))   # → 보이는 텍스트로
+            return
+        for name, value in attrs:
+            if name.startswith("on"): continue         # 이벤트 핸들러 제거
+            if name not in ALLOWED_TAGS[tag]: continue # 허용 속성만
+            if name == "href" and _safe_href(value) is None: continue  # 위험 스킴 차단
         ...
-        "lab_render_safe": settings.LAB_COMMENTS_RENDER_SAFE,
-    })
+    def handle_data(self, data):
+        self.out.append(escape(data))                  # 텍스트는 항상 이스케이프
 ```
 
 ```django
 {# templates/board/post_detail.html #}
 {% if lab_render_safe %}
-  {{ c.body|safe }}     {# 취약: 이스케이프 해제 → <script> 가 '실행'됨 #}
+  {{ c.body|safe }}        {# 취약: 정화 없이 그대로 출력 → <script> '실행' #}
 {% else %}
-  {{ c.body }}          {# 수정: Django 자동 이스케이프 → 코드가 '텍스트'로 보임 #}
+  {{ c.safe_body|safe }}   {# 수정: 새니타이저가 정화한 결과만 출력 #}
 {% endif %}
 ```
 
-| | 취약모드(`True`) | 수정모드(`False`) |
+| 입력 | 취약모드(`True`) | 수정모드(`False`, 새니타이저) |
 |---|---|---|
-| 렌더 | `{{ body\|safe }}` | `{{ body }}` |
-| `<script>alert(1)</script>` | 브라우저가 **실행** | `&lt;script&gt;...` 텍스트로 표시 |
+| `<script>alert(1)</script>` | **실행** | `&lt;script&gt;...` 텍스트로 표시 |
+| `<img src=x onerror=alert(1)>` | **실행** | 태그 제거(텍스트로 표시) |
+| `<a href="javascript:alert(1)">x</a>` | **실행** | `<a>` 유지, **href 제거** |
+| `<b>굵게</b>` | 굵게 | **굵게 유지**(허용 태그) |
 
 **방어 방법**
-- **출력 인코딩(컨텍스트 이스케이프)을 끄지 않는다.** Django 템플릿은 기본으로 HTML 이스케이프하며, `|safe`/`mark_safe`/`autoescape off` 는 신뢰된 값에만 쓴다.
-- 입력 검증만으로는 부족하다 → **저장은 원본, 출력에서 이스케이프**가 원칙(동일 데이터가 HTML/JS/URL 등 다른 컨텍스트로 나갈 수 있으므로).
-- 보조: **CSP**(`Content-Security-Policy`)로 인라인 스크립트 차단, 리치 입력이 필요하면 **허용목록 기반 새니타이저**(예: bleach) 사용.
+- **출력 시 정화/인코딩**이 원칙(저장은 원본). 동일 데이터가 HTML/JS/URL 등 다른 컨텍스트로 나갈 수 있으므로 입력 검증만으로는 부족.
+- HTML 을 일부 허용해야 한다면 **정규식 블랙리스트 금지**(우회됨) → **파서 기반 + 허용목록**으로 태그/속성/URL 스킴을 통제. (운영에서는 `bleach` 등 검증된 라이브러리 권장)
+- 허용 속성에서 **`on*` 이벤트 핸들러 전면 제거**, 링크는 **안전 스킴만**(`javascript:`/`data:` 차단).
+- 보조(심층 방어): **CSP**로 인라인 스크립트 차단.
 
 ---
 

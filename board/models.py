@@ -32,6 +32,13 @@ class Comment(models.Model):
     def __str__(self):
         return "댓글 " + str(self.id)
 
+    # 수정 모드 출력용: 허용목록 새니타이저로 정화한 HTML.
+    # (저장은 원본 그대로, 방어는 '출력 시점'에 코드로 수행한다.)
+    @property
+    def safe_body(self):
+        from .sanitize import sanitize_comment_html
+        return sanitize_comment_html(self.body)
+
     # 스크립트처럼 보이는 댓글인지 (조사할 때 사용)
     @property
     def looks_like_script(self):

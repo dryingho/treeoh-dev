@@ -36,14 +36,15 @@
       <div class="comment-body">
         {% comment %}
           ───────── 저장형 XSS 출력 경로 ─────────
-          LAB_COMMENTS_RENDER_SAFE=True(취약) 이면 이스케이프 없이 렌더 → <script> 실행.
-          False(base/fixed) 이면 Django 자동 이스케이프 → 코드가 텍스트로 표시(안전).
+          LAB_COMMENTS_RENDER_SAFE=True(취약) 이면 입력을 '정화 없이' 그대로 렌더 → <script> 실행.
+          False(base/fixed) 이면 board/sanitize.py 의 '허용목록 새니타이저'로 정화한
+          c.safe_body 를 렌더 → 위험 태그/속성/스킴 제거(안전).
           (여러 줄 주석은 {# #} 가 아니라 {% comment %} 를 써야 한다.)
         {% endcomment %}
         {% if lab_render_safe %}
           {{ c.body|safe }}
         {% else %}
-          {{ c.body }}
+          {{ c.safe_body|safe }}
         {% endif %}
       </div>
     </div>
