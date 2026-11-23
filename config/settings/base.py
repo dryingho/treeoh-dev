@@ -113,9 +113,9 @@ LAB_COMMENTS_RENDER_SAFE = False          # True 면 댓글을 그대로 출력 
 LAB_UPLOAD_VALIDATE_IMAGE = True          # True 면 이미지 검사/재저장
 LAB_UPLOAD_ALLOWED_EXT = [".png", ".jpg", ".jpeg", ".gif"]
 
-# 업로드한 파일을 Django 가 직접 실행하는 주소의 베이스
+# 업로드 파일 주소를 만들 때 쓰는 베이스 (보통 Django 주소와 동일)
 LAB_RUN_BASE_URL = os.environ.get("LAB_RUN_BASE_URL", "http://localhost:8000")
-# True 면 /uploads/run/<파일> 에 접속할 때 서버에서 진짜로 실행한다 (취약).
+# True 면 /media/avatars/<파일>(.sh/.cgi) 에 접속할 때 '파일 자신'을 실행한다 (취약).
 LAB_RUN_UPLOADS = False
 
 # 유출용 최소 권한 DB 계정 (실행된 스크립트가 DB 범위를 확인할 때 씀)

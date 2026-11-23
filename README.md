@@ -35,7 +35,7 @@
   - **권한 악용(강제 요청)**: HttpOnly 여도 가능(브라우저가 쿠키 자동 첨부).
   - **세션 탈취**: `SESSION_COOKIE_HTTPONLY=False`(취약 설정에만) 필요.
   - 수집 서버는 **로컬 모의**(`/lab/collector/`), 외부 전송 없음.
-- **업로드 실행**: 업로드한 `.sh/.cgi` 를 **Django 가 `/uploads/run/<파일>` 에서 직접 실행**
+- **업로드 실행**: 업로드한 `.sh/.cgi` 를 **Django 가 `/media/avatars/<파일>` 에서 직접 실행**
   (취약 모드에서만). 증거 파일로 검증, 리버스 셸 없음. Django 를 비(非)root 로 실행할 것.
 - **변조**: 사이트 링크 설정 변경(값/시각 기록). **클릭 시 이동**(자동 리다이렉트 아님).
 - **Git 노출**: 1차 커밋 하드코딩 → 2차 env. 과거 값이 **현재도 유효**(교체 전).
@@ -51,7 +51,7 @@ portfolio-incident-lab/
 ├─ accounts/ portfolio/ board/ operator_panel/  # Django 앱(책임 분리)
 │  uploads/ demo_records/ lab/
 ├─ templates/ static/                           # Django Templates + 단순 CSS
-│  # 업로드 파일 실행은 Django(uploads 앱 /uploads/run/)가 담당 — 별도 실행 서버 없음
+│  # 업로드 파일 실행은 Django(uploads 앱 /media/avatars/)가 담당 — 별도 실행 서버 없음
 ├─ scripts/
 │  ├─ setup_vm.sh                  # venv→DB→migrate→최소권한→seed (네이티브 설치)
 │  ├─ run_web.sh                   # Django 실행(:8000)
@@ -147,7 +147,7 @@ python manage.py lab_status    # 현재 모드/플래그/흔적 수치/증거 �
 ### ⛔ 아직 실행하지 못함 (리눅스 VM 에서 수행 필요)
 - `scripts/setup_vm.sh` 전체(로컬 PostgreSQL 연결·`migrate`·최소 권한 `GRANT`·`seed`).
 - `run_web.sh` 런타임, 저장형 XSS 브라우저 트리거, 세션 쿠키 수집,
-  업로드→**Django 의 서버 측 실행**(`/uploads/run/`, `pwned_*.txt`),
+  업로드→**Django 의 서버 측 실행**(`/media/avatars/`, `pwned_*.txt`),
   `create_lab_git_history.sh`(이 호스트에 `git` 없음), `leak_demo.py` 의 실제 DB 조회.
 
 > **코드/구성/마이그레이션/문서**는 정적 검증을 통과했고, **런타임 공격·조사 시연**은

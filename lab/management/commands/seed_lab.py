@@ -51,10 +51,10 @@ FAILED_XSS_COMMENT = "&lt;scirpt&gt;alert(&#39;xss&#39;)&lt;/script&gt;"
 
 # '웹셸 업로드' 사고 흔적(가상) — 공격 발견/실행 실습용.
 # 공격자가 프로필 사진 업로드 기능(검사 없음)으로 webshell.sh 를 올린 흔적이다.
-# 실제 파일을 avatars/ 에 두므로, 업로드 주소(/media/avatars/webshell.sh)와
-# 실행 주소(/uploads/run/webshell.sh) 양쪽에서 '실행'이 재현된다.
+# 실제 파일을 avatars/ 에 두므로, 업로드된 그 주소(/media/avatars/webshell.sh)에
+# 접근하면 파일 자신이 그대로 '실행'된다.
 WEBSHELL_NAME = "webshell.sh"
-WEBSHELL_URL = "/uploads/run/" + WEBSHELL_NAME
+WEBSHELL_URL = "/media/avatars/" + WEBSHELL_NAME
 
 
 class Command(BaseCommand):

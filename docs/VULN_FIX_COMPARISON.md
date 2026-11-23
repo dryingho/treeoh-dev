@@ -152,35 +152,42 @@ else:
 
 ## 4. 업로드 파일의 서버 실행 (RCE)
 
-**위치**: `uploads/views.py :: run_file` / `serve_avatar`, `config/urls.py`
-**원인**: 업로드된 파일을 **서버가 직접 실행**. 게다가 **실제 업로드 주소(`/media/avatars/`)에서도 실행**되도록 라우팅됨.
+**위치**: `uploads/views.py :: serve_avatar`, `config/urls.py`
+**원인**: 업로드된 파일이 **업로드된 그 주소(`/media/avatars/<파일>`)에서 '파일 자신'으로 실행**됨.
+별도 실행 엔드포인트를 두지 않고, 실제 웹셸처럼 **파일의 shebang(CGI 방식)** 으로 실행한다.
 
 ```python
-# uploads/views.py :: run_file
-if not settings.LAB_RUN_UPLOADS:
-    # ── 수정모드: 실행하지 않고 '소스만' 반환 ──
+# config/urls.py — 업로드 주소를 핸들러로 연결(정적 catch-all 보다 먼저)
+urlpatterns += [path("media/avatars/<str:name>", uploads_views.serve_avatar)]
+```
+
+```python
+# uploads/views.py :: serve_avatar  (별도 run_file 실행기 없음)
+if ext not in EXECUTABLE_EXTS:                       # 이미지 등은 정적 서빙
+    return static_serve(request, "avatars/" + base, document_root=...)
+
+if not settings.LAB_RUN_UPLOADS:                     # ── 수정모드: 소스만 반환 ──
     return HttpResponse("[실행 차단됨]\n\n" + source, content_type="text/plain; ...")
 
-# ── 취약모드: 진짜로 실행 ──
-result = subprocess.run(["bash", path], capture_output=True, timeout=15,
-                        cwd=str(settings.MEDIA_ROOT), env=env)   # DB 자격증명까지 env 로 주입
+# ── 취약모드: '파일 자신'을 하나의 프로그램으로 실행 ──
+os.chmod(path, mode | 0o111)                         # 실행 권한 부여
+result = subprocess.run([path], capture_output=True, # ["bash", path] 아님!
+                        timeout=15, cwd=..., env=env) # shebang 이 인터프리터를 결정
 ```
 
-```python
-# config/urls.py — 실제 업로드 주소도 실행 로직으로 라우팅(실제 웹셸처럼)
-urlpatterns += [path("media/avatars/<str:name>", uploads_views.serve_avatar)]
-# serve_avatar: 확장자가 .sh/.cgi 면 run_file 로 위임, 이미지면 정적 서빙
-```
-
-| | 취약모드(`True`) | 수정모드(`False`) |
+| 접근 | 취약모드(`True`) | 수정모드(`False`) |
 |---|---|---|
-| `/uploads/run/webshell.sh` | **실행**(RCE) | 소스만 표시 |
-| `/media/avatars/webshell.sh` | **실행**(RCE) | 소스만 표시 |
+| `/media/avatars/webshell.sh` | **파일 자신 실행**(RCE) | 소스만 표시 |
+| `/media/avatars/profile.jpg` | 이미지 정적 서빙 | 이미지 정적 서빙 |
 | 결과 | `whoami`/DB 범위 유출 증거 생성 | 실행 흔적 없음 |
+
+> `["bash", path]` 가 아니라 `[path]` 로 실행하므로, `.sh`든 `.py`든 **파일의 shebang 이
+> 인터프리터를 정한다**. 즉 "우리 코드가 bash 를 돌리는" 것이 아니라 **업로드된 파일 자체가
+> 프로그램으로 실행**된다(실제 CGI/웹셸과 동일한 모델).
 
 **방어 방법**
 - **업로드 경로에서 코드 실행 경로를 제공하지 않는다**(가장 중요). 정적 파일은 **정적으로만** 서빙.
-- 웹서버/프레임워크가 업로드 디렉터리를 **스크립트로 해석하지 않도록** 설정(핸들러·CGI 비활성, `X-Content-Type-Options: nosniff`).
+- 웹서버/프레임워크가 업로드 디렉터리를 **스크립트로 해석하지 않도록** 설정(핸들러·CGI 비활성, 실행 권한 제거, `X-Content-Type-Options: nosniff`).
 - 꼭 필요한 처리(썸네일 등)는 **격리된 샌드박스/워커**에서, 입력을 신뢰하지 않고 수행.
 - 애플리케이션 실행 계정의 **OS 권한 최소화**(피해 범위 축소).
 

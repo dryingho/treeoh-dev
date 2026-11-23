@@ -51,14 +51,14 @@
 ## 단계 4. 프로필 업로드 경로 악용 (파일 저장)
 - **선행 조건**: 운영자 권한(정상 로그인 또는 탈취 세션). vulnerable 업로드 설정.
 - **수행 위치**: `/uploads/avatar/` 에서 `attack/webshell.sh` 를 업로드.
-- **기대 결과**: 확장자/내용 검증 없이 저장. 경고 메시지에 실행 주소(/uploads/run/) 노출.
+- **기대 결과**: 확장자/내용 검증 없이 저장. 경고 메시지에 실행 주소(/media/avatars/) 노출.
 - **확인 로그**: `UploadRecord`(is_executable_candidate=True), 디스크
   `shared/uploads/avatars/webshell.sh`.
 - **실패 원인**: fixed 모드면 확장자 화이트리스트/재인코딩으로 거부됨(정상 방어).
 
 ## 단계 5. 서버 실행 확인 (파일 접근 → 서버 측 실행)
 - **선행 조건**: 단계 4 완료. (변조된 `resume` 링크 또는 직접 URL)
-- **수행 위치**: 브라우저/`curl` 로 `http://localhost:8000/uploads/run/webshell.sh` 접근.
+- **수행 위치**: 브라우저/`curl` 로 `http://localhost:8000/media/avatars/webshell.sh` 접근.
   - 기본 시나리오에서는 메인 페이지의 변조된 `resume` 링크를 **클릭**해 이동.
 - **기대 결과**: Django 가 스크립트를 **실행**하고 출력 반환. `_evidence/pwned_*.txt` 생성.
 - **확인 로그(증거)**:

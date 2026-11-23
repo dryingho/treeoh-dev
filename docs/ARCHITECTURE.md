@@ -10,14 +10,14 @@
  호스트 브라우저   │  VM (네이티브 프로세스, Docker 미사용)       │
    :8000  ───────►│  Django runserver                            │
                    │   ├─ 포트폴리오/게시판/운영자 패널            │
-                   │   ├─ /uploads/run/<파일> → 업로드 파일 직접 실행│
+                   │   ├─ /media/avatars/<파일> → 업로드 파일 직접 실행│
                    │   └─► shared/uploads (avatars/, _evidence/)  │
                    │          └──► PostgreSQL(localhost only)      │
                    └──────────────────────────────────────────────┘
 ```
 
 - **Django (`:8000`, `scripts/run_web.sh`)**: 포트폴리오/게시판/운영자 패널에 더해,
-  업로드한 `.sh/.cgi` 를 `/uploads/run/<파일>` 에서 **직접 실행**한다(취약 모드만).
+  업로드한 `.sh/.cgi` 를 `/media/avatars/<파일>` 에서 **직접 실행**한다(취약 모드만).
   별도 실행 서버는 없다. Django 를 **비(非)root** 로 실행해 실행 계정을 증거로 남긴다.
 - **PostgreSQL**: `listen_addresses=localhost` → **호스트/외부에서 직접 접속 불가**.
 - 외부 CDN/외부 수집 서버에 의존하지 않는다. 정적 파일/CSS 전부 로컬. **PHP·Docker 미사용.**
@@ -65,11 +65,12 @@
   프로필)로 재현한다. 실제 비밀번호/실제 브라우저 프로필을 쓰지 않는다.
 
 ### (B) 프로필 사진 업로드 → 서버 측 실행
-- 업로드 자체로는 저장만 된다. 실행은 **Django 의 실행 엔드포인트** `/uploads/run/<파일>` 에
-  **접근할 때** 일어난다(기본 Django 동작이 아니라, 이 실습을 위해 일부러 만든 취약 뷰).
-- **동작**: `uploads/views.py` 의 `run_file` 이 `avatars/` 폴더의 `.sh/.cgi` 를 `subprocess`
-  (`bash`)로 실행하고 출력을 돌려준다. 실행은 **취약 모드(`LAB_RUN_UPLOADS=True`)에서만**.
-- **URL 연결**: 업로드 저장 시 `served_url = http://localhost:8000/uploads/run/<파일>` 기록.
+- 업로드 자체로는 저장만 된다. 실행은 **업로드된 그 주소** `/media/avatars/<파일>` 에
+  **접근할 때** 일어난다(기본 Django 동작이 아니라, 이 실습을 위해 일부러 만든 취약 핸들러).
+- **동작**: `uploads/views.py` 의 `serve_avatar` 가 `avatars/` 폴더의 `.sh/.cgi` 를
+  별도 실행기 없이 **파일 자신**(`subprocess.run([path])`, shebang 이 인터프리터를 결정)으로
+  실행하고 출력을 돌려준다. 실행은 **취약 모드(`LAB_RUN_UPLOADS=True`)에서만**.
+- **URL 연결**: 업로드 저장 시 `served_url = http://localhost:8000/media/avatars/<파일>` 기록.
 - **실행 권한/격리**: Django 프로세스 계정으로 실행된다 → **Django 를 비(非)root 로 실행**해야
   실행 계정이 제한된다. 실행 스크립트에는 **최소 권한 DB 계정**만 환경변수로 전달한다.
   경로 이탈 방지(`avatars/` 하위·파일명만)로 임의 파일 실행을 막는다.

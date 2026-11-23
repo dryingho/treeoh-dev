@@ -7,7 +7,8 @@
     <p><span class="badge ok">검증 ON</span> 이미지 확장자 화이트리스트 + Pillow 재인코딩이 적용됩니다.</p>
   {% else %}
     <p><span class="badge danger">검증 OFF</span> 확장자/내용 검증이 없습니다. (취약 실습)
-       업로드된 파일은 <b>Django 의 실행 엔드포인트</b>({{ run_base }}/uploads/run/파일명)에서 그대로 실행될 수 있습니다.</p>
+       업로드된 <code>.sh/.cgi</code> 파일은 <b>업로드된 그 주소</b>({{ run_base }}/media/avatars/파일명)에
+       접근하면 파일 자신이 그대로 실행될 수 있습니다.</p>
   {% endif %}
 
   {% if profile.avatar_url %}
@@ -25,7 +26,7 @@
 <section class="card">
   <h3>내 업로드 기록(파일 저장 단계)</h3>
   <table>
-    <thead><tr><th>원본</th><th>저장</th><th>실행 후보</th><th>실행 서비스 URL</th><th>시각</th></tr></thead>
+    <thead><tr><th>원본</th><th>저장</th><th>실행 후보</th><th>파일 주소(실행됨)</th><th>시각</th></tr></thead>
     <tbody>
     {% for r in records %}
       <tr>

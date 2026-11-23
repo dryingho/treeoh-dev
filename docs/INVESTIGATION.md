@@ -21,9 +21,9 @@
 ## 2. 변조된 링크 확인
 - **수행 위치**: 메인 페이지 / `/operator/audit/` / `/lab/status/`
 - **사실**:
-  - `SiteLink.is_defaced=True`, `resume` 의 `url` 이 `http://localhost:8000/uploads/run/...` 로 변경.
+  - `SiteLink.is_defaced=True`, `resume` 의 `url` 이 `http://localhost:8000/media/avatars/...` 로 변경.
   - `AuditLog`: `action=link_change`, `old_value`→`new_value`, `created_at`, `actor`.
-- **추정**: 링크가 업로드 파일 실행 주소(/uploads/run/)로 바뀐 것으로 보아 업로드 경로와 연관.
+- **추정**: 링크가 업로드 파일 실행 주소(/media/avatars/)로 바뀐 것으로 보아 업로드 경로와 연관.
 - **확인 로그**: `AuditLog`(변경 전/후·시각·주체·IP).
 - **주의(사실 vs 추정)**: `actor=operator` 는 "운영자 계정의 세션"에서 요청됐다는 **사실**
   이지, "운영자 본인이 직접 했다"는 **증명이 아니다**(세션 악용 가능성).

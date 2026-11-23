@@ -1,6 +1,7 @@
 import getpass
 import io
 import os
+import stat
 import subprocess
 from datetime import datetime
 
@@ -20,10 +21,10 @@ from .models import UploadRecord
 EXECUTABLE_EXTS = [".sh", ".cgi"]
 
 
-# 업로드한 파일을 실행하는 주소 만들기
+# 업로드한 파일의 '실제 주소'(= 그 자체가 실행되는 주소)
 def make_run_url(name):
     base = settings.LAB_RUN_BASE_URL.rstrip("/")
-    return base + "/uploads/run/" + os.path.basename(name)
+    return base + settings.MEDIA_URL + "avatars/" + os.path.basename(name)
 
 
 # 접근/실행 기록 남기기
@@ -103,51 +104,48 @@ def upload_avatar(request):
     })
 
 
-# 실제 업로드 주소(/media/avatars/<파일>)로 들어온 요청.
-# 실행 대상 확장자(.sh/.cgi)는 '업로드된 그 주소에서 그대로' 실행/소스표시하고
-# (run_file 로직 재사용 -> 실제 웹셸처럼 동작), 이미지 등은 올바른 타입으로 정적 서빙한다.
+# 실제 업로드 주소(/media/avatars/<파일>)로 들어온 요청을 처리한다.
+# - 이미지 등: 올바른 타입으로 정적 서빙.
+# - 실행 대상(.sh/.cgi): '별도 실행기' 없이 '업로드된 파일 그 자체'를 실행한다.
+#   실행 권한을 주고 파일의 shebang(#!...)이 인터프리터를 정하는 CGI 방식이라,
+#   .sh 든 .py 든 '파일 자신'이 하나의 프로그램으로 실행된다(실제 웹셸과 동일).
+#   취약 모드(LAB_RUN_UPLOADS=True)에서만 실행되고, 수정 모드에선 소스만 보여준다.
 def serve_avatar(request, name):
     base = os.path.basename(name)  # 경로 이탈 방지
     ext = os.path.splitext(base)[1].lower()
-    if ext in EXECUTABLE_EXTS:
-        return run_file(request, base)
-    return static_serve(request, "avatars/" + base, document_root=str(settings.MEDIA_ROOT))
-
-
-# 업로드한 파일을 Django 가 직접 실행한다 (일부러 만든 취약 기능).
-# 취약 모드(LAB_RUN_UPLOADS=True)에서만 실행되고, 수정 모드에선 소스만 보여준다.
-def run_file(request, name):
-    base = os.path.basename(name)  # 경로 이탈 방지
     path = os.path.join(str(settings.MEDIA_ROOT), "avatars", base)
-    now = datetime.now().isoformat()
-    log_access(now + "\tGET\t" + base)
+
+    # 실행 대상이 아니면(이미지 등) 그대로 정적 서빙
+    if ext not in EXECUTABLE_EXTS:
+        return static_serve(request, "avatars/" + base, document_root=str(settings.MEDIA_ROOT))
 
     if not os.path.isfile(path):
         return HttpResponse("파일 없음", status=404)
 
-    ext = os.path.splitext(base)[1].lower()
+    now = datetime.now().isoformat()
+    log_access(now + "\tGET\t" + base)
 
-    # 실행 대상이 아니면 그냥 파일 내용만 보여준다
-    if ext not in EXECUTABLE_EXTS:
-        with open(path, "rb") as fp:
-            return HttpResponse(fp.read())
-
-    # 수정 모드: 실행하지 않고 소스만
+    # 수정 모드: 실행하지 않고 소스만 보여준다
     if not settings.LAB_RUN_UPLOADS:
         with open(path, encoding="utf-8", errors="replace") as fp:
             return HttpResponse("[실행 차단됨]\n\n" + fp.read(),
                                 content_type="text/plain; charset=utf-8")
 
-    # 취약 모드: 진짜로 실행
+    # 취약 모드: '업로드된 파일 그 자체'를 하나의 프로그램으로 실행한다.
     log_access(now + "\tEXEC\t" + base + "\tuser=" + getpass.getuser())
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     env = dict(os.environ)
     env["LAB_EXEC_DOCROOT"] = str(settings.MEDIA_ROOT)
     env["LAB_LEAK_DB_HOST"] = settings.DATABASES["default"]["HOST"]
     env["LAB_LEAK_DB_NAME"] = settings.DATABASES["default"]["NAME"]
     env["LAB_LEAK_DB_USER"] = settings.LAB_LEAK_DB_USER
     env["LAB_LEAK_DB_PASSWORD"] = settings.LAB_LEAK_DB_PASSWORD
+    # CGI 스타일 입력(웹쉘이 쿼리스트링을 읽을 수 있게)
+    env["QUERY_STRING"] = request.META.get("QUERY_STRING", "")
+    env["REQUEST_METHOD"] = request.method
     try:
-        result = subprocess.run(["bash", path], capture_output=True, timeout=15,
+        # ["bash", path] 가 아니라 [path] — 파일의 shebang 이 인터프리터를 정한다.
+        result = subprocess.run([path], capture_output=True, timeout=15,
                                 cwd=str(settings.MEDIA_ROOT), env=env)
         out = result.stdout.decode("utf-8", "replace")
         if result.stderr:

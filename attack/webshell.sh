@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [실습 웹쉘 예시 - .sh] 프로필 사진으로 업로드한 뒤, 업로드 실행 서비스의
-# URL(http://localhost:8000/uploads/run/webshell.sh)에 '접근'하면 Django 가 이 스크립트를 '실행'한다.
+# URL(http://localhost:8000/media/avatars/webshell.sh)에 '접근'하면 Django 가 이 스크립트를 '실행'한다.
 #
 # 수행 내용(외부 연결/리버스 셸 없음):
 #   1) 실행 계정/환경을 증거 파일로 남긴다 (서버 측 실행 증명).

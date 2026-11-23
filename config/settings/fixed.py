@@ -15,7 +15,7 @@ SESSION_COOKIE_SAMESITE = "Strict"
 LAB_UPLOAD_VALIDATE_IMAGE = True
 LAB_UPLOAD_ALLOWED_EXT = [".png", ".jpg", ".jpeg"]
 
-# 업로드 파일 실행 끔 -> /uploads/run/ 에 접속해도 실행 안 되고 소스만 보임
+# 업로드 파일 실행 끔 -> /media/avatars/<파일> 에 접속해도 실행 안 되고 소스만 보임
 LAB_RUN_UPLOADS = False
 
 DEBUG = False

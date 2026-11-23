@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -74,9 +76,10 @@ def edit_links(request):
             link.original_url = old_url
         link.url = request.POST.get("url", "")
         # 정상 로그인한 운영자가 링크를 바꾸는 것은 '변조'가 아니다.
-        # 링크가 업로드 실행 주소(/uploads/run/)로 바뀐 경우만 변조로 표시한다
-        # (공격 시나리오 A: XSS 강제 요청으로 웹쉘 주소로 바뀌는 상황).
-        link.is_defaced = "/uploads/run/" in link.url
+        # 링크가 업로드된 '실행 파일 주소'(/media/avatars/*.sh|.cgi)로 바뀐 경우만
+        # 변조로 표시한다 (공격 시나리오 A: XSS 강제 요청으로 웹쉘 주소로 바뀌는 상황).
+        _p = urlparse(link.url).path.lower()
+        link.is_defaced = _p.startswith("/media/avatars/") and _p.endswith((".sh", ".cgi"))
         link.updated_by = request.user.username
         link.save()
         save_log(request, "link_change", link.key, old_url, link.url)

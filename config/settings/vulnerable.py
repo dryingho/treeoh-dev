@@ -16,5 +16,5 @@ SESSION_COOKIE_HTTPONLY = False
 LAB_UPLOAD_VALIDATE_IMAGE = False
 LAB_UPLOAD_ALLOWED_EXT = []
 
-# 업로드한 파일을 Django 가 직접 실행하도록 허용 (/uploads/run/<파일>)
+# 업로드된 파일 자신을 실행하도록 허용 (/media/avatars/<파일>.sh|.cgi)
 LAB_RUN_UPLOADS = True

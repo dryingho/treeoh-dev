@@ -24,7 +24,7 @@
 3. **강제 요청(A)**: XSS 자체가 실행되지 않으므로 링크 변조 POST 가 발생하지 않는다.
 4. **업로드**: `webshell.sh` 는 확장자 화이트리스트에서 거부되고, 이미지라도 Pillow
    재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
-5. **서버 실행**: 설령 파일이 있어도 `LAB_RUN_UPLOADS=False` 면 `/uploads/run/` 이
+5. **서버 실행**: 설령 파일이 있어도 `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 이
    실행하지 않고 **평문 소스**만 반환한다. `pwned_*.txt` 가 생성되지 않는다.
 6. **Git 자격 증명**: `rotate_leak_credential.sql` 적용 후 과거 비밀번호로 접속하면
    `leak_demo.py` 가 **접속 실패**를 보고한다(= 교체 완료). 파일에서 지우기만 한 상태와
