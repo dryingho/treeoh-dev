@@ -2,9 +2,14 @@
 {% block title %}블로그 · 오주성{% endblock %}
 {% block content %}
 <section class="section">
-  <div class="section-head">
-    <p class="eyebrow">Blog</p>
-    <h2>블로그</h2>
+  <div class="section-head" style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
+    <div>
+      <p class="eyebrow">Blog</p>
+      <h2>블로그</h2>
+    </div>
+    {% if user.is_authenticated %}
+      <a class="btn" href="{% url 'board:create' %}">글쓰기</a>
+    {% endif %}
   </div>
   <ul class="post-list">
     {% for post in posts %}

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Comment, Post
@@ -8,6 +9,26 @@ from .models import Comment, Post
 # 게시글 목록
 def post_list(request):
     return render(request, "board/post_list.html", {"posts": Post.objects.all()})
+
+
+# 글쓰기 (운영자만)
+@login_required
+def create_post(request):
+    if request.method == "POST":
+        title = (request.POST.get("title") or "").strip()
+        body = request.POST.get("body") or ""
+        if title == "":
+            messages.error(request, "제목을 입력하세요.")
+        else:
+            post = Post.objects.create(
+                title=title[:200],
+                body=body,
+                author_name=request.user.username,
+                is_notice=bool(request.POST.get("is_notice")),
+            )
+            messages.success(request, "글이 등록되었습니다.")
+            return redirect("board:detail", pk=post.pk)
+    return render(request, "board/post_form.html")
 
 
 # 게시글 + 댓글 보기

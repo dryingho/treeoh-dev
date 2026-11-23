@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
 from accounts.models import OperatorProfile
-from board.models import Post
+from board.models import Comment, Post
 from demo_records.models import DemoCustomer
 from portfolio.models import Project, SiteLink
 
@@ -35,7 +35,12 @@ PROJECTS = [
 MOCK_TITLE = "오주성 포트폴리오 사이트 대학생한테 다 털렸죠?ㅋㅋㅋㅋㅋ"
 
 # 조롱 게시글 본문
-MOCK_BODY = "알파메일인거 부러웠는데 꼴좋다"
+MOCK_BODY = "알파메일인척 하더니 부러웠는데 꼴좋다"
+
+# 공지글에 남길 '실패한 XSS' 흔적 댓글 — 힌트용.
+# 꺾쇠를 HTML 엔티티로 저장해, |safe 로 렌더해도 '실행되지 않고 글자로만' 보인다
+# (= 공격 시도가 막혔던 흔적처럼 보인다). 진짜 취약점은 다른 글의 댓글에서 터진다.
+FAILED_XSS_COMMENT = "테스트... &lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt; 어 여긴 안 먹히네"
 
 
 class Command(BaseCommand):
@@ -78,10 +83,15 @@ class Command(BaseCommand):
             )
 
         # 4) 게시글 (공지 + 조롱 글)
-        Post.objects.get_or_create(
+        notice, _ = Post.objects.get_or_create(
             title="[공지] 포트폴리오 사이트 오픈",
             defaults={"body": "방문 감사합니다. 피드백은 게시판에 남겨주세요.",
                       "author_name": "운영자", "is_notice": True},
+        )
+        # 공지글에 '실패한 XSS' 흔적 댓글(힌트)을 남긴다.
+        Comment.objects.get_or_create(
+            post=notice, body=FAILED_XSS_COMMENT,
+            defaults={"author_name": "guest", "ip_address": "203.0.113.7"},
         )
         Post.objects.get_or_create(
             title=MOCK_TITLE,
