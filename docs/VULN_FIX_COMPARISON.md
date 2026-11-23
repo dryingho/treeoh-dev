@@ -1,0 +1,281 @@
+# 취약점별 소스코드 차이 · 방어 방법 (취약모드 vs 수정모드)
+
+> 같은 코드베이스를 `DJANGO_SETTINGS_MODULE` 하나로 **취약(vulnerable)** / **수정(fixed)** 전환한다.
+> 각 취약점의 **동작을 가르는 실제 소스 지점**과 **방어 원리**를 정리한다.
+>
+> - 취약: `config.settings.vulnerable`
+> - 수정: `config.settings.fixed`
+> - 기본값(안전): `config.settings.base` — 두 파일 모두 `from .base import *` 후 필요한 스위치만 덮어쓴다.
+
+---
+
+## 0. 설정 스위치 한눈에
+
+| 스위치 | base(기본) | vulnerable | fixed | 관련 취약점 |
+|---|---|---|---|---|
+| `LAB_COMMENTS_RENDER_SAFE` | `False` | **`True`** | `False` | 저장형 XSS |
+| `SESSION_COOKIE_HTTPONLY` | `True` | **`False`** | `True` | 세션 쿠키 탈취 |
+| `SESSION_COOKIE_SAMESITE` | (기본) | (기본) | **`"Strict"`** | 강제 요청 |
+| `LAB_UPLOAD_VALIDATE_IMAGE` | `True` | **`False`** | `True` | 파일 업로드 |
+| `LAB_UPLOAD_ALLOWED_EXT` | png/jpg/jpeg/gif | **`[]`** | png/jpg/jpeg | 파일 업로드 |
+| `LAB_RUN_UPLOADS` | `False` | **`True`** | `False` | 업로드 파일 실행(RCE) |
+| `DEBUG` | env(기본 1) | 1 | **`False`** | 정보 노출 |
+
+> 코드(뷰·템플릿)는 **하나**다. 위 플래그 값에 따라 분기하여 취약/안전 동작이 갈린다.
+
+---
+
+## 1. 저장형 XSS (댓글)
+
+**위치**: `templates/board/post_detail.html`, `board/views.py`
+**원인**: 사용자 입력(댓글)을 **출력 시 이스케이프하지 않음**.
+
+입력 저장은 두 모드가 동일하다(입력을 그대로 저장). **차이는 출력 단계**에 있다.
+
+```python
+# board/views.py — 뷰는 플래그 값을 템플릿에 넘길 뿐
+def post_detail(request, pk):
+    ...
+    return render(request, "board/post_detail.html", {
+        ...
+        "lab_render_safe": settings.LAB_COMMENTS_RENDER_SAFE,
+    })
+```
+
+```django
+{# templates/board/post_detail.html #}
+{% if lab_render_safe %}
+  {{ c.body|safe }}     {# 취약: 이스케이프 해제 → <script> 가 '실행'됨 #}
+{% else %}
+  {{ c.body }}          {# 수정: Django 자동 이스케이프 → 코드가 '텍스트'로 보임 #}
+{% endif %}
+```
+
+| | 취약모드(`True`) | 수정모드(`False`) |
+|---|---|---|
+| 렌더 | `{{ body\|safe }}` | `{{ body }}` |
+| `<script>alert(1)</script>` | 브라우저가 **실행** | `&lt;script&gt;...` 텍스트로 표시 |
+
+**방어 방법**
+- **출력 인코딩(컨텍스트 이스케이프)을 끄지 않는다.** Django 템플릿은 기본으로 HTML 이스케이프하며, `|safe`/`mark_safe`/`autoescape off` 는 신뢰된 값에만 쓴다.
+- 입력 검증만으로는 부족하다 → **저장은 원본, 출력에서 이스케이프**가 원칙(동일 데이터가 HTML/JS/URL 등 다른 컨텍스트로 나갈 수 있으므로).
+- 보조: **CSP**(`Content-Security-Policy`)로 인라인 스크립트 차단, 리치 입력이 필요하면 **허용목록 기반 새니타이저**(예: bleach) 사용.
+
+---
+
+## 2. 세션 쿠키 탈취 (XSS 연계)
+
+**위치**: `config/settings/*.py` (쿠키 속성)
+**원인**: 세션 쿠키에 `HttpOnly` 가 없으면 **JS(`document.cookie`)로 `sessionid` 를 읽어** 외부로 전송 가능.
+
+```python
+# vulnerable.py
+SESSION_COOKIE_HTTPONLY = False   # document.cookie 로 sessionid 읽힘 → 세션 탈취 성립
+
+# fixed.py
+SESSION_COOKIE_HTTPONLY = True    # JS 에서 쿠키 접근 불가
+SESSION_COOKIE_SAMESITE = "Strict"  # cross-site 자동 전송 억제(강제 요청 완화)
+```
+
+| | 취약모드 | 수정모드 |
+|---|---|---|
+| `document.cookie` 에 `sessionid` | 포함(읽힘) | 미포함(차단) |
+| 수집기 수신(`CollectorHit.has_sessionid`) | `True` | `False` |
+
+**방어 방법**
+- 세션/인증 쿠키는 항상 **`HttpOnly`**(JS 접근 차단) + **`Secure`**(HTTPS 전용) + **`SameSite=Lax/Strict`**.
+- XSS 자체를 막는 것이 1차 방어(1번). 쿠키 속성은 **XSS 가 나더라도 피해를 줄이는 심층 방어**.
+- 민감 작업은 **재인증·세션 바인딩**으로 탈취된 세션의 영향 최소화.
+
+---
+
+## 3. 파일 업로드 — 웹셸 업로드 차단
+
+**위치**: `uploads/views.py :: upload_avatar`
+**원인**: 업로드 파일의 **확장자/내용을 검증하지 않고 원본 그대로 저장**.
+
+```python
+# uploads/views.py
+if settings.LAB_UPLOAD_VALIDATE_IMAGE:
+    # ── 수정모드 ──
+    if ext not in settings.LAB_UPLOAD_ALLOWED_EXT:      # 1) 확장자 화이트리스트
+        messages.error(request, "이미지 파일만 올릴 수 있어요."); return ...
+    from PIL import Image
+    img = Image.open(f); img.verify()                   # 2) 진짜 이미지인지 검증
+    f.seek(0); img = Image.open(f).convert("RGB")
+    buf = io.BytesIO(); img.save(buf, format=fmt)        # 3) 재인코딩(숨은 바이트 제거)
+    profile.avatar.save(new_name, ContentFile(buf.getvalue()), save=True)
+    is_exec = False
+else:
+    # ── 취약모드 ──
+    profile.avatar.save(f.name, f, save=True)            # 검사 없이 원본 저장 (.sh 등 통과)
+    is_exec = ext in EXECUTABLE_EXTS
+```
+
+| | 취약모드(`False`) | 수정모드(`True`) |
+|---|---|---|
+| `webshell.sh` 업로드 | 그대로 저장 | 확장자 거부 |
+| 이미지에 숨긴 페이로드 | 보존됨 | **재인코딩**으로 제거 |
+| 저장 파일명 | 원본 이름 | `avatar.png`/`avatar.jpg` 로 고정 |
+
+**방어 방법**
+- **확장자 화이트리스트**(블랙리스트 금지) + **MIME/매직바이트 실제 검증**.
+- 이미지면 **디코드 후 재인코딩**해 폴리글랏/숨은 코드 무력화.
+- 저장 파일명은 **서버가 재생성**(사용자 입력 파일명/경로 신뢰 금지 → 경로 이탈 방지).
+- 업로드 디렉터리는 **실행 권한 제거**, 가능하면 **애플리케이션과 분리된 스토리지/도메인**에서 서빙.
+
+---
+
+## 4. 업로드 파일의 서버 실행 (RCE)
+
+**위치**: `uploads/views.py :: run_file` / `serve_avatar`, `config/urls.py`
+**원인**: 업로드된 파일을 **서버가 직접 실행**. 게다가 **실제 업로드 주소(`/media/avatars/`)에서도 실행**되도록 라우팅됨.
+
+```python
+# uploads/views.py :: run_file
+if not settings.LAB_RUN_UPLOADS:
+    # ── 수정모드: 실행하지 않고 '소스만' 반환 ──
+    return HttpResponse("[실행 차단됨]\n\n" + source, content_type="text/plain; ...")
+
+# ── 취약모드: 진짜로 실행 ──
+result = subprocess.run(["bash", path], capture_output=True, timeout=15,
+                        cwd=str(settings.MEDIA_ROOT), env=env)   # DB 자격증명까지 env 로 주입
+```
+
+```python
+# config/urls.py — 실제 업로드 주소도 실행 로직으로 라우팅(실제 웹셸처럼)
+urlpatterns += [path("media/avatars/<str:name>", uploads_views.serve_avatar)]
+# serve_avatar: 확장자가 .sh/.cgi 면 run_file 로 위임, 이미지면 정적 서빙
+```
+
+| | 취약모드(`True`) | 수정모드(`False`) |
+|---|---|---|
+| `/uploads/run/webshell.sh` | **실행**(RCE) | 소스만 표시 |
+| `/media/avatars/webshell.sh` | **실행**(RCE) | 소스만 표시 |
+| 결과 | `whoami`/DB 범위 유출 증거 생성 | 실행 흔적 없음 |
+
+**방어 방법**
+- **업로드 경로에서 코드 실행 경로를 제공하지 않는다**(가장 중요). 정적 파일은 **정적으로만** 서빙.
+- 웹서버/프레임워크가 업로드 디렉터리를 **스크립트로 해석하지 않도록** 설정(핸들러·CGI 비활성, `X-Content-Type-Options: nosniff`).
+- 꼭 필요한 처리(썸네일 등)는 **격리된 샌드박스/워커**에서, 입력을 신뢰하지 않고 수행.
+- 애플리케이션 실행 계정의 **OS 권한 최소화**(피해 범위 축소).
+
+---
+
+## 5. 민감정보 평문 저장 · 접근 통제
+
+**위치**: `demo_records/models.py`, `demo_records/views.py`
+**원인**: 복원이 필요 없는 비밀번호를 **평문 저장**(안티패턴). 접근 통제 자체는 모든 모드 공통으로 존재.
+
+```python
+# demo_records/models.py
+class DemoCustomer(models.Model):
+    ...
+    # 평문 비밀번호: '평문 저장이 왜 위험한지' 보여주는 용도
+    lab_plaintext_password = models.CharField(max_length=120, blank=True, default="")
+
+# demo_records/views.py
+@login_required                     # 접근 통제: 비로그인 접근 차단(모든 모드 공통)
+def record_list(request):
+    return render(request, "demo_records/list.html", {"customers": DemoCustomer.objects.all()})
+```
+
+**해시 vs 복호 가능 암호화 (핵심 구분)**
+
+| 데이터 | 저장 방식 | 이유 |
+|---|---|---|
+| 로그인 비밀번호(`auth_user`) | **단방향 해시(PBKDF2)** | 원문 복원 **불필요**(검증은 재해싱 비교) → 유출돼도 즉시 평문화 안 됨 |
+| 이름·연락처·메모 등 PII | **접근통제 + (필요시) 복호 가능 암호화 + 감사** | 서비스가 **원문을 다시 보여줘야** 함 → 해시로 대체 불가 |
+
+**방어 방법**
+- 비밀번호는 **해시(+salt, 느린 KDF)**. 평문/가역 저장 금지. `lab_plaintext_password` 는 **안티패턴 예시**이며 실제라면 제거 대상.
+- 복원이 필요한 PII 는 **최소 수집 + 암호화 저장 + 접근 통제 + 감사 로그**.
+- **인증·인가 분리**: `@login_required`(인증)에 더해 **역할/소유자 기반 인가**로 과다 조회 방지.
+
+---
+
+## 6. Git 과거 커밋의 자격 증명 노출
+
+**위치**: `scripts/create_lab_git_history.sh`, `scripts/rotate_leak_credential.sql`
+**원인**: DB 자격 증명을 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도 **과거 커밋에 값이 그대로 남는다**.
+
+```python
+# 1차 커밋(2019): 하드코딩 — 과거 커밋에 영구히 남는 값
+DB_PASSWORD = "legacy_pw_exposed_in_git_2019"   # TODO: 환경 변수로 이동 필요
+
+# 2차 커밋(2021): 작업 트리에서는 제거 → 하지만 git log -p 로 과거 값 복구 가능
+DB_PASSWORD = os.environ["LAB_LEAK_DB_PASSWORD"]
+```
+
+```sql
+-- 올바른 대응: 파일에서 지우는 것(1차)만으론 부족. 값을 '교체(rotate)'해야 무효화됨
+ALTER ROLE app_legacy PASSWORD 'rotated_pw_after_incident';
+```
+
+| 대응 | 과거 노출 값의 유효성 |
+|---|---|
+| 파일에서만 삭제 | 여전히 **유효**(과거 커밋 + 실제 DB) |
+| **자격 증명 교체(rotate)** | 과거 값 **무효화**(로그인 실패) |
+
+**방어 방법**
+- 비밀은 **처음부터 커밋 금지**: `.env`/시크릿 매니저 + `.gitignore` + **사전 차단 훅/스캐너**(git-secrets, gitleaks).
+- 이미 노출됐다면 **반드시 교체(rotate)** 후, 필요시 히스토리 제거(filter-repo/BFG).
+- "파일에서 지웠다 = 안전"이 아니다 — **노출 즉시 유효성 무효화**가 핵심.
+
+---
+
+## 7. DB 과다 권한 (최소 권한 원칙)
+
+**위치**: `scripts/grant_least_privilege.sql`
+**원인/대응**: 유출 시 피해 범위는 **그 계정의 권한 범위**로 결정된다. 레거시 계정을 **최소 권한**으로 제한.
+
+```sql
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_legacy;
+GRANT CONNECT ON DATABASE portfolio_lab TO app_legacy;
+GRANT USAGE  ON SCHEMA public TO app_legacy;
+
+GRANT SELECT ON demo_records_democustomer TO app_legacy;   -- 유출 범위: 이 테이블만
+-- auth_user, operator_panel_auditlog, board_comment 등은 '일부러' 미부여(범위 밖 증명)
+```
+
+| 계정 권한 | 유출 시 접근 가능 범위 |
+|---|---|
+| 과다 권한 | 전 테이블(인증정보·로그 포함) |
+| **최소 권한(app_legacy)** | `demo_records_democustomer` **SELECT 만** / 그 외 **거부** |
+
+**방어 방법**
+- 애플리케이션/작업별 **전용 계정 + 필요한 테이블·동작에만 권한**(읽기/쓰기 분리).
+- 권한은 **기본 거부 후 명시 허용**. 정기 **권한 리뷰**.
+- 네트워크·방화벽으로 DB 접근 출처 제한(심층 방어).
+
+---
+
+## 부록 A. 방어 원칙 요약
+
+| 취약점 | 1차 방어(원인 제거) | 심층 방어(피해 축소) |
+|---|---|---|
+| 저장형 XSS | 출력 컨텍스트 이스케이프 | CSP, 입력 새니타이즈 |
+| 세션 탈취 | XSS 제거 | `HttpOnly`+`Secure`+`SameSite`, 재인증 |
+| 업로드 | 화이트리스트+내용검증+재인코딩 | 실행권한 제거, 분리 스토리지 |
+| 서버 실행(RCE) | 업로드 경로 실행 금지 | 샌드박스, OS 권한 최소화 |
+| 평문/PII | 비밀번호 해시 | 암호화·접근통제·감사 |
+| Git 노출 | 비밀 커밋 금지 | 교체(rotate), 스캐너 |
+| DB 과다권한 | 최소 권한 | 기본 거부, 접근 출처 제한 |
+
+## 부록 B. 모드 전환 방법
+
+```bash
+# .env 에서 전환 후 웹 재기동
+#   취약: DJANGO_SETTINGS_MODULE=config.settings.vulnerable
+#   수정: DJANGO_SETTINGS_MODULE=config.settings.fixed   (업로드 실행도 자동 OFF)
+bash scripts/run_web.sh
+
+# 자격 증명 교체 / 최소 권한 적용(수정 대응)
+PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" \
+  -d "$POSTGRES_DB" -f scripts/rotate_leak_credential.sql
+PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -U "$POSTGRES_USER" \
+  -d "$POSTGRES_DB" -f scripts/grant_least_privilege.sql
+```
+
+> 관련 문서: 공격 절차는 `docs/ATTACK_GUIDE.md`, 조사 절차는 `docs/INVESTIGATION.md`,
+> 완화책 매핑은 `docs/FIX_MODE.md` 참고.
