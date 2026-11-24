@@ -102,7 +102,7 @@ SESSION_COOKIE_HTTPONLY = True    # JS 에서 쿠키 접근 불가
 | | 취약모드 | 수정모드 |
 |---|---|---|
 | `document.cookie` 에 `sessionid` | 포함(읽힘) | 미포함(차단) |
-| 수집기 수신(`CollectorHit.has_sessionid`) | `True` | `False` |
+| 공격자 수집기 수신(sessionid) | 받음(`sessionid=Y`) | 안 받음 |
 
 **방어 방법**
 - 세션/인증 쿠키는 항상 **`HttpOnly`**(JS 접근 차단) + **`Secure`**(HTTPS 전용) + **`SameSite=Lax/Strict`**.
@@ -345,7 +345,7 @@ bash scripts/run_web.sh
 | DB 파일 노출 | 파일 접근 차단 + 해시·암호화 | RCE/파일 읽기 차단, 평문 제거 | `LAB_RUN_UPLOADS=False` + 파일 OS 권한 |
 
 1. **댓글 XSS**: 같은 payload 를 등록해도 출력이 이스케이프/정화되어 `<script>` 가 **텍스트로** 표시된다. → 출력 단계에서 차단.
-2. **세션 탈취(B)**: `document.cookie` 에 `sessionid` 가 없어 수집기에 세션이 안 들어온다(`CollectorHit.has_sessionid=False`).
+2. **세션 탈취(B)**: `document.cookie` 에 `sessionid` 가 없어 공격자 수집 서버로 세션이 넘어가지 않는다.
 3. **업로드**: `webshell.cgi` 는 확장자 화이트리스트에서 거부되고, 이미지라도 Pillow 재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
 4. **서버 실행**: `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 가 실행하지 않고 **평문 소스**만 반환한다(웹셸 폼이 안 뜸). `exec_access.log` 에 `EXEC` 라인이 안 남는다(= `db.sqlite3` 를 읽는 RCE 경로도 함께 차단).
 5. **Git SECRET_KEY → 세션 위조**: `DJANGO_SECRET_KEY` 를 교체(rotate)하고 재기동하면, 과거 키로 위조한 쿠키를 보내도 `/operator/` 가 **로그인 페이지로 리다이렉트**된다(= 위조 무효화).

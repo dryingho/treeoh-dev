@@ -33,7 +33,8 @@ DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 SECRET_KEY 노출 → 
 - **세션**: 기본 Django 는 `HttpOnly=True` 라 `document.cookie` 로 세션 미노출.
   - **세션 탈취**: `SESSION_COOKIE_HTTPONLY=False`(취약 설정에만) 필요. 탈취한 `sessionid`
     쿠키(서명 쿠키라 그 자체가 전체 세션)를 재생하면 로그인 없이 운영자 권한 획득.
-  - 수집 서버는 **로컬 모의**(`/lab/collector/`), 외부 전송 없음.
+  - 수집 서버는 공격자가 **따로 띄우는 로컬 리스너**(`scripts/attacker_collector.py`, `:9000`).
+    피해 사이트에는 수집 엔드포인트가 없다(실제 서비스처럼).
 - **업로드 실행**: 업로드한 `.sh/.cgi` 를 **Django 가 `/media/avatars/<파일>` 에서 직접 실행**
   (취약 모드에서만). 증거 파일로 검증, 리버스 셸 없음. Django 를 비(非)root 로 실행할 것.
 - **Git 노출 → 세션 위조**: 과거 커밋에 `SECRET_KEY` 하드코딩(→2차 env). 세션이 **서명 쿠키**
@@ -58,6 +59,7 @@ portfolio-incident-lab/
 │  ├─ run_web.sh                   # Django 실행(:8000)
 │  ├─ create_lab_git_history.sh    # Git 이력(SECRET_KEY 노출) 생성
 │  ├─ secret_key_demo.py           # 유출 SECRET_KEY 로 운영자 세션 위조
+│  ├─ attacker_collector.py        # (공격자용) 세션 탈취 쿠키 수집 리스너(:9000)
 │  └─ leak_demo.py                 # DB 유출 범위 검증(db.sqlite3 직접 읽기)
 ├─ deploy/systemd/                  # (선택) systemd 유닛 + 비관리자 실행 안내
 ├─ attack/                          # XSS 실습 payload(수동, 자동 성공 버튼 아님)
@@ -91,7 +93,7 @@ bash scripts/run_web.sh          # Django   http://localhost:8000
 #   (Django 를 root 로 실행하지 말 것 — 실행 계정이 그대로 증거에 남는다)
 
 # 4) 상태 확인(기준선)
-curl -s 'http://localhost:8000/lab/status/?format=json' | python3 -m json.tool
+source .venv/bin/activate && python manage.py lab_status
 #   접속: 포트폴리오 http://localhost:8000/ , 운영자 /operator/ (operator / operator123!)
 
 # 5) Git 이력(자격 증명 노출) 생성 — 1회
@@ -133,7 +135,8 @@ python manage.py reset_lab     # 실습 데이터/업로드 초기화 (이 프�
 python manage.py reset_lab --seed
 python manage.py lab_status    # 현재 모드/플래그/흔적 수치/증거 파일
 ```
-웹 상태: `http://localhost:8000/lab/status/` (스킵 버튼 아님, 관측 수치만 표시)
+> 상태는 CLI(`manage.py lab_status`)나 Django admin 으로 확인한다. 공개 사이트에는 상태
+> 페이지를 두지 않는다(실제 서비스처럼 보이게).
 
 ## 5. 검증: 실제 실행한 것 vs 실행하지 못한 것
 

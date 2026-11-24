@@ -129,6 +129,4 @@ LAB_RUN_UPLOADS = False
 # (create_lab_git_history.sh 가 1차 커밋에 이 값을 하드코딩 → scripts/secret_key_demo.py
 #  가 유출된 키로 운영자 세션 쿠키를 위조한다. 별도의 DB 계정/비밀번호 값은 쓰지 않는다.)
 
-LAB_COLLECTOR_LOG = BASE_DIR / "lab_collector" / "stolen_cookies.log"
-
 LAB_WARNING = "⚠️ 교육용으로 일부러 취약하게 만든 환경입니다. 실제 서비스/인물과 무관."

@@ -1,6 +1,6 @@
 [레벨 1 🟢 기초] XSS 팝업 띄우기 — 제일 쉬운 성공 경험
 ──────────────────────────────────────────────────────────
-전제: vulnerable 모드(/lab/status/ 의 LAB_COMMENTS_RENDER_SAFE=True)
+전제: vulnerable 모드(LAB_COMMENTS_RENDER_SAFE=True, `manage.py lab_status` 로 확인)
 
 방법:
   1) 아무 게시글을 연다.

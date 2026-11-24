@@ -19,7 +19,7 @@ urlpatterns = [
     path("uploads/", include("uploads.urls")),     # 프로필 사진 업로드
     # 가상 고객 데이터(demo_records)는 전용 웹 페이지를 두지 않는다.
     # 유출은 오직 DB 파일(db.sqlite3) 읽기(RCE)로만 재현된다 — docs/VULN_FIX_COMPARISON.md §7.
-    path("lab/", include("lab.urls")),             # 수집기(모의)/상태/증거
+    # lab 앱은 웹 라우트가 없다(상태 확인은 manage.py lab_status, 공격자 수집기는 별도 스크립트).
 ]
 
 # 업로드 파일을 '실제 업로드 주소'(/media/avatars/<파일>)에서 처리한다.

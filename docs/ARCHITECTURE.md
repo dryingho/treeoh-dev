@@ -41,7 +41,7 @@
 - `config/settings/vulnerable.py` — 취약. `DJANGO_SETTINGS_MODULE` 로 **명시 선택해야** 활성화.
 - `config/settings/fixed.py` — 수정 완화책 적용.
 
-런타임 분기는 `LAB_*` 플래그로 이뤄진다(`/lab/status/` 에서 현재 값 확인).
+런타임 분기는 `LAB_*` 플래그로 이뤄진다(`python manage.py lab_status` 로 현재 값 확인).
 
 ## 4. 공격 전제 조건 · 모의 처리 (핵심)
 
@@ -57,9 +57,9 @@
 - **세션 저장 방식(중요)**: 이 랩은 세션을 **서명 쿠키**(`SESSION_ENGINE=signed_cookies`)로
   저장한다. 세션 전체가 `SECRET_KEY` 로 서명되어 쿠키에 담긴다. 그래서 (1) 탈취한 `sessionid`
   쿠키 자체가 곧 전체 세션이고, (2) `SECRET_KEY` 가 유출되면 쿠키를 **위조**할 수도 있다(§C).
-- **모의 처리**: 공격자의 "쿠키 수집 서버"는 외부가 아니라 **VM 내부 로컬 엔드포인트**
-  `/lab/collector/` 로 모의한다. 수집 결과는 DB(`CollectorHit`)와
-  `lab_collector/stolen_cookies.log` 에 남는다.
+- **모의 처리**: 공격자의 "쿠키 수집 서버"는 피해 사이트가 아니라 **공격자가 따로 띄우는
+  로컬 리스너**(`scripts/attacker_collector.py`, 기본 `:9000`)로 모의한다. 수신 쿠키는 공격자 측
+  콘솔과 `attacker_loot.log` 에 남는다. **피해 사이트에는 수집 엔드포인트가 없다**(실제 서비스처럼).
 - **피해자/공격자 분리**: 서로 다른 테스트 브라우저 컨텍스트(일반 창 vs 시크릿 창/다른
   프로필)로 재현한다. 실제 비밀번호/실제 브라우저 프로필을 쓰지 않는다.
 
@@ -110,7 +110,7 @@
 
 | 항목 | 실제 | 모의 |
 |---|---|---|
-| 쿠키 수집 서버 | 전송은 실제 HTTP 요청 | 수집 '서버'는 로컬 `/lab/collector/` |
+| 쿠키 수집 서버 | 전송은 실제 HTTP 요청 | 공격자가 띄운 별도 로컬 리스너(`scripts/attacker_collector.py`, `:9000`) |
 | 서버 측 실행 | `subprocess` 실제 실행 | 외부 연결/리버스 셸 없음, 증거는 로컬 파일 |
 | 자격 증명 | 실습용 가짜 값(.env) | 실제 서비스/계정 아님 |
 | 고객 데이터 | DB 에 실제 저장 | 전부 가상(`example.test`) |

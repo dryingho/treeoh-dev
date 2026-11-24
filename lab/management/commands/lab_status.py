@@ -5,7 +5,6 @@ from django.core.management.base import BaseCommand
 
 from board.models import Comment, Post
 from demo_records.models import DemoCustomer
-from lab.models import CollectorHit
 from operator_panel.models import AuditLog
 from uploads.models import UploadRecord
 
@@ -36,7 +35,6 @@ class Command(BaseCommand):
         p("게시글: %d" % Post.objects.count())
         p("댓글  : %d (스크립트성 %d)" % (Comment.objects.count(), script_comments))
         p("업로드 실행 후보 : %d" % UploadRecord.objects.filter(is_executable_candidate=True).count())
-        p("수집된 쿠키      : %d" % CollectorHit.objects.count())
         p("가상 고객        : %d" % DemoCustomer.objects.count())
         p("활동 기록        : %d" % AuditLog.objects.count())
         p("-----------------------")

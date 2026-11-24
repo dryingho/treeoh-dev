@@ -4,5 +4,3 @@ Disallow: /operator/
 Disallow: /operator/audit/
 Disallow: /uploads/avatar/
 Disallow: /media/avatars/
-Disallow: /lab/status/
-Disallow: /lab/collector/

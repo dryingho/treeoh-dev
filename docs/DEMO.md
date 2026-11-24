@@ -14,33 +14,34 @@
 ---
 
 ## 단계 0. 상태 확인 (기준선)
-- **수행 위치**: 호스트 브라우저 `http://localhost:8000/lab/status/`
+- **수행 위치**: 서버에서 `python manage.py lab_status`
 - **기대 결과**: mode=vulnerable, 업로드 실행 후보=0, 증거 파일=없음
-- **확인 로그**: `python manage.py lab_status`
+- **확인 로그**: `python manage.py lab_status` (또는 Django admin 수치)
 
 ## 단계 1. 댓글 등록 (저장형 XSS 주입)
 - **선행 조건**: vulnerable 모드(`LAB_COMMENTS_RENDER_SAFE=True`)
 - **수행 위치(공격자 컨텍스트)**: 게시글 상세의 댓글 폼. 대상 게시글은 아무거나 가능.
-- **수행 내용**: 세션 탈취 payload `attack/xss_session_theft.txt` 의 `<script>` 를 댓글로 등록.
+- **수행 내용**: (공격자 측에서 먼저 수집 서버 가동 — `python scripts/attacker_collector.py`)
+  세션 탈취 payload `attack/xss_session_theft.txt` 의 `<script>` 를 댓글로 등록.
   (기초 확인은 `attack/01_xss_alert.txt` / `02_xss_cookie.txt`.)
 - **기대 결과**: 댓글이 저장됨(이 시점엔 아직 실행 안 됨 — 저장만).
-- **확인 로그**: `board_comment` 행 증가, `/lab/status/` 의 "스크립트성 댓글" 증가.
+- **확인 로그**: `board_comment` 행 증가, `manage.py lab_status` 의 "스크립트성 댓글" 증가.
 - **실패 원인**: base/fixed 모드면 출력이 이스케이프되어 텍스트로만 보임(정상 방어).
 
 ## 단계 2. 운영자의 댓글 열람 (트리거)
 - **선행 조건**: 단계 1 완료. 운영자가 해당 댓글을 **본다**.
 - **수행 위치(피해 운영자 컨텍스트)**: 일반 창에서 `operator/operator123!` 로그인 후
   해당 게시글 상세를 연다.
-- **기대 결과**: `document.cookie`(`sessionid` 포함)가 `/lab/collector/` 로 전송된다.
-- **확인 로그**: `lab_collector/stolen_cookies.log` 또는 Django admin "수집기 수신(모의)",
-  `/lab/status/` 의 "수집기 수신(sessionid 포함)" 수치.
+- **기대 결과**: `document.cookie`(`sessionid` 포함)가 **공격자 수집 서버**(`:9000`)로 전송된다.
+- **확인 로그**: 공격자 수집기 콘솔의 `[수신]` 라인 또는 `attacker_loot.log`(`sessionid=Y`).
+  (피해 사이트 DB/로그에는 탈취 흔적이 남지 않는다 — 전송 대상이 공격자 서버이기 때문.)
 - **실패 원인**: 운영자가 댓글을 열지 않으면 실행 안 됨(저장형 XSS 는 열람이 트리거).
 
 ## 단계 3. 운영자 권한 획득 (세션 탈취 결과)
 - **선행 조건**: 단계 2 완료.
 - **수행 내용**: 공격자 컨텍스트(시크릿 창)에서 수집된 `sessionid` 를 주입
   (`attack/xss_session_theft.txt` 하단 절차) → 로그인 없이 `/operator/` 접근.
-- **확인 로그**: `CollectorHit.has_sessionid=True`, 공격자 창에서 `/operator/` 200 접근.
+- **확인 로그**: 공격자 수집기 로그의 `sessionid=Y`, 공격자 창에서 `/operator/` 200 접근.
 - **실패 원인**: `SESSION_COOKIE_HTTPONLY=False` 가 없으면 `sessionid` 미포함 → 실패(정상).
 
 ## 단계 4. 프로필 업로드 경로 악용 (파일 저장)
@@ -103,7 +104,7 @@
 | 단계 | 산출 증거 |
 |---|---|
 | 1 댓글 | `board_comment` 행 |
-| 2~3 세션 탈취 | `CollectorHit`(sessionid) → 공격자 창 `/operator/` 접근 |
+| 2~3 세션 탈취 | 공격자 수집기 로그(sessionid=Y) → 공격자 창 `/operator/` 접근 |
 | 4 업로드 | `UploadRecord`, `avatars/webshell.cgi` |
 | 5 실행 | `_evidence/exec_access.log`(GET/EXEC) + 웹셸 폼 명령 출력(whoami=Django 실행 계정) |
 | 6 Git→세션위조 | `git log -p` 의 과거 `SECRET_KEY`, `_evidence/session_forge_*.txt` |

@@ -7,7 +7,6 @@ from django.core.management.base import BaseCommand
 from accounts.models import OperatorProfile
 from board.models import Comment, Post
 from demo_records.models import DemoCustomer
-from lab.models import CollectorHit
 from operator_panel.models import AuditLog
 from portfolio.models import Project
 from uploads.models import UploadRecord
@@ -27,7 +26,6 @@ class Command(BaseCommand):
         DemoCustomer.objects.all().delete()
         UploadRecord.objects.all().delete()
         AuditLog.objects.all().delete()
-        CollectorHit.objects.all().delete()
 
         # 사이트 링크(SiteLink)는 삭제하지 않는다. 운영자가 설정한 링크를 그대로 둔다.
 
@@ -48,14 +46,6 @@ class Command(BaseCommand):
                         os.remove(os.path.join(folder, name))
                     except OSError:
                         pass
-
-        # 3) 수집기 로그 지우기
-        log = str(settings.LAB_COLLECTOR_LOG)
-        if os.path.exists(log):
-            try:
-                os.remove(log)
-            except OSError:
-                pass
 
         self.stdout.write("초기화 완료")
         if options["seed"]:
