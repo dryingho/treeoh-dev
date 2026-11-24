@@ -50,10 +50,10 @@ MOCK_BODY = "알파메일인척 하더니 부러웠는데 꼴좋다"
 FAILED_XSS_COMMENT = "&lt;scirpt&gt;alert(&#39;xss&#39;)&lt;/script&gt;"
 
 # '웹셸 업로드' 사고 흔적(가상) — 공격 발견/실행 실습용.
-# 공격자가 프로필 사진 업로드 기능(검사 없음)으로 webshell.sh 를 올린 흔적이다.
-# 실제 파일을 avatars/ 에 두므로, 업로드된 그 주소(/media/avatars/webshell.sh)에
-# 접근하면 파일 자신이 그대로 '실행'된다.
-WEBSHELL_NAME = "webshell.sh"
+# 공격자가 프로필 사진 업로드 기능(검사 없음)으로 webshell.cgi 를 올린 흔적이다.
+# 실제 파일을 avatars/ 에 두므로, 업로드된 그 주소(/media/avatars/webshell.cgi)에
+# 접근하면 파일 자신이 그대로 '실행'된다(CGI 웹셸 폼).
+WEBSHELL_NAME = "webshell.cgi"
 WEBSHELL_URL = "/media/avatars/" + WEBSHELL_NAME
 
 
@@ -125,9 +125,9 @@ class Command(BaseCommand):
             )
 
         # 6) '웹셸 업로드' 사고 흔적(가상)을 만든다.
-        #    (1) 실제 webshell.sh 를 avatars/ 에 배치 -> 업로드/실행 주소 양쪽에서 실행 재현
+        #    (1) 실제 webshell.cgi 를 avatars/ 에 배치 -> 업로드/실행 주소 양쪽에서 실행 재현
         #    (2) 업로드 기록(UploadRecord) + 감사 로그(AuditLog) 흔적 남김
-        src = os.path.join(str(settings.BASE_DIR), "attack", WEBSHELL_NAME)
+        src = os.path.join(str(settings.BASE_DIR), "example_payload", WEBSHELL_NAME)
         dst_dir = os.path.join(str(settings.MEDIA_ROOT), "avatars")
         os.makedirs(dst_dir, exist_ok=True)
         dst = os.path.join(dst_dir, WEBSHELL_NAME)
@@ -136,7 +136,7 @@ class Command(BaseCommand):
         UploadRecord.objects.get_or_create(
             stored_name=WEBSHELL_NAME,
             defaults={"operator": OPERATOR_ID, "original_name": WEBSHELL_NAME,
-                      "content_type": "application/x-sh",
+                      "content_type": "application/x-httpd-cgi",
                       "size": os.path.getsize(dst) if os.path.exists(dst) else 0,
                       "served_url": WEBSHELL_URL, "is_executable_candidate": True},
         )

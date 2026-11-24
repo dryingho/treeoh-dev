@@ -31,14 +31,14 @@
 ## 3. 업로드 파일과 접근 기록 조사
 - **수행 위치**: 서버 `shared/uploads/`, Django admin `업로드 기록`
 - **사실**:
-  - `UploadRecord`: `webshell.sh`, `is_executable_candidate=True`, 업로더/시각.
-  - 파일 존재: `shared/uploads/avatars/webshell.sh`.
-  - 접근 기록: `shared/uploads/_evidence/exec_access.log` 의 `GET`/`EXEC` 라인.
-  - 실행 증거: `shared/uploads/_evidence/pwned_*.txt` (`whoami`=Django 실행 계정, DB 범위 결과).
-- **추정**: 업로드된 스크립트가 Django 실행 엔드포인트에서 실행되어 서버 측 코드 실행 발생.
-- **확인 로그**: 위 3종(저장/접근/실행)이 **서로 다른 아티팩트**로 분리됨에 주목.
-- **실패/한계**: `pwned_*.txt` 가 없으면 "저장"까지만 확인된 것. 실행 여부는 접근 로그와
-  증거 파일로만 확정(추정 금지).
+  - `UploadRecord`: `webshell.cgi`, `is_executable_candidate=True`, 업로더/시각.
+  - 파일 존재: `shared/uploads/avatars/webshell.cgi`.
+  - 접근/실행 기록: `shared/uploads/_evidence/exec_access.log` 의 `GET`(접근)/`EXEC`(실행) 라인.
+  - `webshell.cgi` 는 명령 입력형 웹셸이라, 실행 시 폼이 반환되고 입력한 명령의 출력이 응답에 담긴다.
+- **추정**: 업로드된 웹셸이 Django 실행 엔드포인트에서 실행되어 서버 측 코드 실행 발생.
+- **확인 로그**: 저장(`UploadRecord`/파일)·접근(`GET`)·실행(`EXEC`)이 **서로 다른 아티팩트**로 분리됨에 주목.
+- **실패/한계**: `exec_access.log` 에 `EXEC` 라인이 없으면 "저장"까지만 확인된 것. 실행 여부는
+  접근·실행 로그로만 확정(추정 금지).
 
 ## 4. 댓글과 운영자 활동 조사
 - **수행 위치**: Django admin `댓글`, `/operator/audit/`

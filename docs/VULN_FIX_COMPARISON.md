@@ -138,7 +138,7 @@ else:
 
 | | 취약모드(`False`) | 수정모드(`True`) |
 |---|---|---|
-| `webshell.sh` 업로드 | 그대로 저장 | 확장자 거부 |
+| `webshell.cgi` 업로드 | 그대로 저장 | 확장자 거부 |
 | 이미지에 숨긴 페이로드 | 보존됨 | **재인코딩**으로 제거 |
 | 저장 파일명 | 원본 이름 | `avatar.png`/`avatar.jpg` 로 고정 |
 
@@ -177,9 +177,9 @@ result = subprocess.run([path], capture_output=True, # ["bash", path] 아님!
 
 | 접근 | 취약모드(`True`) | 수정모드(`False`) |
 |---|---|---|
-| `/media/avatars/webshell.sh` | **파일 자신 실행**(RCE) | 소스만 표시 |
+| `/media/avatars/webshell.cgi` | **파일 자신 실행**(RCE, 웹셸 폼) | 소스만 표시 |
 | `/media/avatars/profile.jpg` | 이미지 정적 서빙 | 이미지 정적 서빙 |
-| 결과 | `whoami`/DB 범위 유출 증거 생성 | 실행 흔적 없음 |
+| 결과 | 웹셸 폼 실행 + `exec_access.log` 기록 | 실행 흔적 없음 |
 
 > `["bash", path]` 가 아니라 `[path]` 로 실행하므로, `.sh`든 `.py`든 **파일의 shebang 이
 > 인터프리터를 정한다**. 즉 "우리 코드가 bash 를 돌리는" 것이 아니라 **업로드된 파일 자체가
@@ -272,7 +272,7 @@ s.save()                                         # → 위조된 sessionid 쿠�
 
 ## 7. DB 파일 노출 — SQLite 는 파일 하나 (유출 범위)
 
-**위치**: `config/settings/base.py`(`DATABASES`), `scripts/leak_demo.py`, `attack/webshell.sh`
+**위치**: `config/settings/base.py`(`DATABASES`), `scripts/leak_demo.py`, `example_payload/webshell.cgi`
 **원인/성격**: 장고 내장 **SQLite 는 DB 서버/계정/권한(GRANT)이 없고 `db.sqlite3` 파일 하나**다.
 따라서 유출 범위는 "계정 권한"이 아니라 **파일 접근 가능 여부**로 결정된다 —
 **파일을 읽을 수 있으면 DB 전체가 그대로 노출**된다.
@@ -288,7 +288,7 @@ DATABASES = {
 ```
 
 ```python
-# leak_demo.py / webshell.sh — 계정·비밀번호 없이 파일만 읽으면 전부 열린다
+# leak_demo.py / webshell.cgi 폼 — 계정·비밀번호 없이 파일만 읽으면 전부 열린다
 conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True)   # 권한 경계 없음
 #   demo_records_democustomer : 가상 고객 + '평문 비밀번호'
 #   auth_user                 : 로그인 '해시(PBKDF2)'  ← 함께 노출
@@ -353,8 +353,8 @@ bash scripts/run_web.sh
 1. **댓글 XSS**: 같은 payload 를 등록해도 출력이 이스케이프/정화되어 `<script>` 가 **텍스트로** 표시된다. → 출력 단계에서 차단.
 2. **세션 탈취(B)**: `document.cookie` 에 `sessionid` 가 없어 수집기에 세션이 안 들어온다(`CollectorHit.has_sessionid=False`).
 3. **강제 요청(A)**: XSS 자체가 실행되지 않으므로 링크 변조 POST 가 발생하지 않는다.
-4. **업로드**: `webshell.sh` 는 확장자 화이트리스트에서 거부되고, 이미지라도 Pillow 재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
-5. **서버 실행**: `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 가 실행하지 않고 **평문 소스**만 반환한다. `pwned_*.txt` 가 안 생긴다(= `db.sqlite3` 를 읽는 RCE 경로도 함께 차단).
+4. **업로드**: `webshell.cgi` 는 확장자 화이트리스트에서 거부되고, 이미지라도 Pillow 재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
+5. **서버 실행**: `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 가 실행하지 않고 **평문 소스**만 반환한다(웹셸 폼이 안 뜸). `exec_access.log` 에 `EXEC` 라인이 안 남는다(= `db.sqlite3` 를 읽는 RCE 경로도 함께 차단).
 6. **Git SECRET_KEY → 세션 위조**: `DJANGO_SECRET_KEY` 를 교체(rotate)하고 재기동하면, 과거 키로 위조한 쿠키를 보내도 `/operator/` 가 **로그인 페이지로 리다이렉트**된다(= 위조 무효화).
 7. **DB 파일 노출(SQLite)**: 파일 하나라 "최소 권한 범위 축소"가 불가능하다. 대신 **RCE 차단**(위 5)으로 파일을 못 읽게 하고, **비밀번호 해시**(§5)로 털려도 평문이 바로 드러나지 않게 한다.
 

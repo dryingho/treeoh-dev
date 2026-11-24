@@ -50,23 +50,23 @@
 
 ## 단계 4. 프로필 업로드 경로 악용 (파일 저장)
 - **선행 조건**: 운영자 권한(정상 로그인 또는 탈취 세션). vulnerable 업로드 설정.
-- **수행 위치**: `/uploads/avatar/` 에서 `attack/webshell.sh` 를 업로드.
+- **수행 위치**: `/uploads/avatar/` 에서 `example_payload/webshell.cgi` 를 업로드.
 - **기대 결과**: 확장자/내용 검증 없이 저장. 경고 메시지에 실행 주소(/media/avatars/) 노출.
 - **확인 로그**: `UploadRecord`(is_executable_candidate=True), 디스크
-  `shared/uploads/avatars/webshell.sh`.
+  `shared/uploads/avatars/webshell.cgi`.
 - **실패 원인**: fixed 모드면 확장자 화이트리스트/재인코딩으로 거부됨(정상 방어).
 
 ## 단계 5. 서버 실행 확인 (파일 접근 → 서버 측 실행)
 - **선행 조건**: 단계 4 완료. (변조된 `resume` 링크 또는 직접 URL)
-- **수행 위치**: 브라우저/`curl` 로 `http://localhost:8000/media/avatars/webshell.sh` 접근.
+- **수행 위치**: 브라우저/`curl` 로 `http://localhost:8000/media/avatars/webshell.cgi` 접근.
   - 기본 시나리오에서는 메인 페이지의 변조된 `resume` 링크를 **클릭**해 이동.
-- **기대 결과**: Django 가 스크립트를 **실행**하고 출력 반환. `_evidence/pwned_*.txt` 생성.
+- **기대 결과**: Django 가 `webshell.cgi` 를 **실행**해 **웹셸 폼**(HTML)을 반환한다(서버 측 실행 성립).
+  폼에 명령을 입력(예: `whoami`, `id`)하면 서버에서 실행돼 결과가 돌아온다.
 - **확인 로그(증거)**:
-  - 실행 계정: `whoami` = Django 실행 계정(비root 로 띄웠다면 그 계정)
-  - 접근 기록: `shared/uploads/_evidence/exec_access.log` (GET/EXEC 라인)
-  - 실행 증거: `shared/uploads/_evidence/pwned_*.txt`
-  - `python manage.py lab_status` 의 "서버 실행 증거 파일" 목록
-- **실패 원인**: 수정 모드(`LAB_RUN_UPLOADS=False`)면 실행되지 않고 평문 소스만 반환.
+  - 접근/실행 기록: `shared/uploads/_evidence/exec_access.log` 의 `GET`/`EXEC` 라인(자동 기록).
+  - 실행 계정: 폼에 `whoami` 입력 → Django 실행 계정(비root 로 띄웠다면 그 계정).
+  - `python manage.py lab_status` 의 "서버 실행 증거" 수치.
+- **실패 원인**: 수정 모드(`LAB_RUN_UPLOADS=False`)면 실행되지 않고 평문 소스만 반환(웹셸 폼이 안 뜨고 소스가 보임).
 
 ## 단계 6. Git 이력의 SECRET_KEY 확인 → 운영자 세션 위조
 - **선행 조건**: `bash scripts/create_lab_git_history.sh` 로 실습 저장소 생성(1회).
@@ -87,13 +87,13 @@
 
 ## 단계 7. 가상 DB 데이터 조회 (유출 범위 = DB 전체)
 - **선행 조건**: 단계 5 의 서버 측 실행(RCE)으로 서버 파일 접근이 가능한 상태.
-- **수행 위치**: 서버(또는 업로드한 `webshell.sh` 가 실행될 때 자동으로도 수행됨).
+- **수행 위치**: 서버(또는 단계 5 의 웹셸 폼에 DB 읽기 명령을 입력해도 수행됨).
 - **수행 내용**: DB 는 장고 내장 **SQLite 파일**(`db.sqlite3`) 하나다. 계정/권한이 없으므로
   **파일을 읽으면 DB 전체가 열린다.**
   ```bash
   python scripts/leak_demo.py            # db.sqlite3 를 직접 읽는다(계정/비밀번호 불필요)
   ```
-  (또는 단계 5 의 `webshell.sh` 가 이미 파일을 읽어 범위를 보여줌)
+  (또는 단계 5 의 웹셸 폼에 `python3 -c "import sqlite3; ..."` 를 입력해 직접 읽음)
 - **기대 결과**:
   - `demo_records_democustomer`: 조회 성공(행 수/샘플, **평문 비밀번호** 포함)
   - `auth_user`: **함께 읽힘**(로그인 **해시**까지 노출) — 범위 제한 없음
@@ -109,7 +109,7 @@
 |---|---|
 | 1 댓글 | `board_comment` 행 |
 | 2~3 권한 악용 | `AuditLog`(link_change) / `CollectorHit`(sessionid) |
-| 4 업로드 | `UploadRecord`, `avatars/webshell.sh` |
-| 5 실행 | `_evidence/exec_access.log`, `_evidence/pwned_*.txt`(whoami=Django 실행 계정) |
+| 4 업로드 | `UploadRecord`, `avatars/webshell.cgi` |
+| 5 실행 | `_evidence/exec_access.log`(GET/EXEC) + 웹셸 폼 명령 출력(whoami=Django 실행 계정) |
 | 6 Git→세션위조 | `git log -p` 의 과거 `SECRET_KEY`, `_evidence/session_forge_*.txt` |
 | 7 유출 | `_evidence/leak_scope_*.txt`(파일 읽기 → 평문+해시 전체 노출) |

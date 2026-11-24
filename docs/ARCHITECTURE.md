@@ -79,10 +79,11 @@
   실행 계정이 제한된다. 실행 스크립트에는 **SQLite DB 파일 경로**가 환경변수(`LAB_LEAK_DB_NAME`)로
   전달되며, 그 파일을 읽으면 DB 전체가 노출된다(§E). 경로 이탈 방지(`avatars/` 하위·파일명만)로
   임의 파일 실행을 막는다.
-- **검증 방식**: 리버스 셸 불필요. `whoami`·`id`·`hostname` 와 `_evidence/pwned_*.txt`
-  증거 파일로 확인. 수정 모드(`LAB_RUN_UPLOADS=False`)에서는 실행 대신 평문 소스만 반환된다.
-- **단계 분리**: ① 파일 저장(`UploadRecord`, 디스크) ② 파일 접근(`_evidence/exec_access.log`)
-  ③ 서버 측 실행(`_evidence/pwned_*.txt`) — 각각 별도 아티팩트.
+- **검증 방식**: 리버스 셸 불필요. `webshell.cgi` 는 명령 입력형이라 실행 시 폼이 뜨고, 폼에
+  `whoami`·`id`·`hostname` 를 입력해 서버 측 실행을 확인한다. 접근/실행은 `_evidence/exec_access.log`
+  에 자동 기록. 수정 모드(`LAB_RUN_UPLOADS=False`)에서는 실행 대신 평문 소스만 반환된다.
+- **단계 분리**: ① 파일 저장(`UploadRecord`, 디스크) ② 파일 접근(`exec_access.log` 의 `GET`)
+  ③ 서버 측 실행(`exec_access.log` 의 `EXEC` + 폼 명령 출력) — 각각 별도 아티팩트.
 
 ### (C) 사이트 변조와 리다이렉트
 - 변조는 **사이트 링크 설정(`SiteLink`) 변경**으로 일어난다. 변경 값/시각/주체를
@@ -114,8 +115,8 @@
 - **파일을 읽을 수 있으면 DB 전체가 노출**된다 — `demo_records` 의 평문 비밀번호뿐 아니라
   `auth_user` 의 로그인 해시까지 함께 드러난다. 즉 이 랩의 DB 유출은 **RCE/파일 읽기**(§B)로
   `db.sqlite3` 에 접근하는 순간 **전체 노출**로 이어진다.
-- `scripts/leak_demo.py`(및 실행된 `webshell.sh`)가 파일을 직접 읽어 테이블별 행 수와
-  평문/해시 샘플을 **증거 파일**(`_evidence/leak_scope_*.txt`)로 남긴다.
+- `scripts/leak_demo.py`(또는 웹셸 폼에 입력한 `python3 -c "import sqlite3; ..."`)가 파일을
+  직접 읽어 테이블별 행 수와 평문/해시 샘플을 **증거 파일**(`_evidence/leak_scope_*.txt`)로 남긴다.
 - 방어는 범위 축소가 아니라 **파일 접근 차단(RCE 차단·OS 파일 권한) + 해시·암호화**(심층 방어)다.
 
 ## 5. 모의(simulation) 처리 요약

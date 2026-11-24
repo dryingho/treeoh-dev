@@ -61,8 +61,9 @@ portfolio-incident-lab/
 │  ├─ secret_key_demo.py           # 유출 SECRET_KEY 로 운영자 세션 위조
 │  └─ leak_demo.py                 # DB 유출 범위 검증(db.sqlite3 직접 읽기)
 ├─ deploy/systemd/                  # (선택) systemd 유닛 + 비관리자 실행 안내
-├─ attack/                          # 실습 payload(수동, 자동 성공 버튼 아님)
-│  ├─ webshell.sh  xss_forced_action.txt  xss_session_theft.txt
+├─ attack/                          # XSS 실습 payload(수동, 자동 성공 버튼 아님)
+│  ├─ xss_forced_action.txt  xss_session_theft.txt  01_xss_alert.txt  02_xss_cookie.txt
+├─ example_payload/webshell.cgi     # 업로드 실행(RCE) 실습용 예시 웹셸(CGI 폼)
 ├─ docs/{ARCHITECTURE,DEMO,INVESTIGATION,VULN_FIX_COMPARISON}.md
 ├─ shared/uploads/{avatars,_evidence}/          # Django↔실행 서비스 공유
 ├─ requirements.txt  .env.example
@@ -148,7 +149,7 @@ python manage.py lab_status    # 현재 모드/플래그/흔적 수치/증거 �
 ### ⛔ 아직 실행하지 못함 (리눅스 VM 에서 수행 필요)
 - `scripts/setup_vm.sh` 전체(venv·`migrate`(= `db.sqlite3` 생성)·`seed`).
 - `run_web.sh` 런타임, 저장형 XSS 브라우저 트리거, 세션 쿠키 수집,
-  업로드→**Django 의 서버 측 실행**(`/media/avatars/`, `pwned_*.txt`),
+  업로드→**Django 의 서버 측 실행**(`/media/avatars/webshell.cgi`, `_evidence/exec_access.log`),
   `create_lab_git_history.sh`(이 호스트에 `git` 없음), `leak_demo.py` 의 `db.sqlite3` 읽기.
 
 > **코드/구성/마이그레이션/문서**는 정적 검증을 통과했고, **런타임 공격·조사 시연**은
