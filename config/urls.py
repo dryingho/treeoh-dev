@@ -2,10 +2,16 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import TemplateView
 
 from uploads import views as uploads_views
 
 urlpatterns = [
+    # robots.txt — [실습] 정찰 힌트(Disallow 가 민감 경로를 알려주는 교훈)
+    path(
+        "robots.txt",
+        TemplateView.as_view(template_name="robots.txt", content_type="text/plain"),
+    ),
     path("admin/", admin.site.urls),               # Django 기본 admin (요구사항: 별도)
     path("", include("portfolio.urls")),           # 소개/프로젝트/메인
     path("board/", include("board.urls")),         # 게시판/게시글/댓글

@@ -1,0 +1,14 @@
+# robots.txt — [실습] 정찰(recon) 힌트용
+# 교훈: robots.txt 의 Disallow 는 "크롤러에게 숨기는" 용도지만,
+#       공격자/조사자에게는 오히려 '여기 민감한 경로가 있다'는 지도가 된다.
+#       (민감 경로 보호는 robots.txt 가 아니라 인증/권한으로 해야 한다.)
+
+User-agent: *
+Disallow: /admin/           # Django 기본 admin
+Disallow: /operator/        # 운영자 패널(로그인/대시보드/감사 로그)
+Disallow: /operator/audit/  # 운영자 활동 감사 로그
+Disallow: /records/         # 가상 고객 데이터(열람 제한 대상)
+Disallow: /uploads/avatar/  # 프로필 사진 업로드 진입점
+Disallow: /media/avatars/   # 업로드 파일이 '실행'되는 주소(RCE)
+Disallow: /lab/status/      # 실습 상태(모드/플래그/흔적 수치)
+Disallow: /lab/collector/   # [모의] 공격자 로컬 쿠키 수집기
