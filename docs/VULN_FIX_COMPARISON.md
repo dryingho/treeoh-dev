@@ -335,5 +335,31 @@ bash scripts/run_web.sh
 > `psql`/`GRANT`/`ALTER ROLE` 같은 권한·교체 단계가 없다. DB 유출 방어는
 > §7 처럼 **파일 접근 차단(RCE 차단·OS 권한)과 해시·암호화**로 한다.
 
-> 관련 문서: 공격 절차는 `docs/ATTACK_GUIDE.md`, 조사 절차는 `docs/INVESTIGATION.md`,
-> 완화책 매핑은 `docs/FIX_MODE.md` 참고.
+## 부록 C. 수정 모드에서 어디서 막히나 (반복 시연)
+
+> `DJANGO_SETTINGS_MODULE=config.settings.fixed` 로 같은 시연을 반복하면 각 공격 단계가
+> 어디서 차단되는지 확인된다(업로드 실행도 자동 OFF).
+
+| 공격 단계 | 완화책 | 어디서 차단 | 설정/코드 |
+|---|---|---|---|
+| 저장형 XSS | 허용목록 새니타이저 | **출력** 시 `c.safe_body`(정화) | `LAB_COMMENTS_RENDER_SAFE=False` + `board/sanitize.py` |
+| 세션 탈취 | 세션 쿠키 HttpOnly | `document.cookie` 접근 불가 | `SESSION_COOKIE_HTTPONLY=True` |
+| 강제 요청 | SameSite 강화(+토큰) | cross-site 자동 전송 억제 | `SESSION_COOKIE_SAMESITE="Strict"` |
+| 업로드 | 이미지 검증 + 재인코딩 | **저장** 전 거부/정화 | `LAB_UPLOAD_VALIDATE_IMAGE=True` |
+| 서버 실행 | 업로드 파일 실행 차단 | Django 가 실행 거부(소스만) | `LAB_RUN_UPLOADS=False` |
+| Git SECRET_KEY → 세션 위조 | **키 교체(rotate)** | 위조 쿠키 거부(로그인 요구) | `DJANGO_SECRET_KEY` 재발급 후 재기동 |
+| DB 파일 노출 | 파일 접근 차단 + 해시·암호화 | RCE/파일 읽기 차단, 평문 제거 | `LAB_RUN_UPLOADS=False` + 파일 OS 권한 |
+
+1. **댓글 XSS**: 같은 payload 를 등록해도 출력이 이스케이프/정화되어 `<script>` 가 **텍스트로** 표시된다. → 출력 단계에서 차단.
+2. **세션 탈취(B)**: `document.cookie` 에 `sessionid` 가 없어 수집기에 세션이 안 들어온다(`CollectorHit.has_sessionid=False`).
+3. **강제 요청(A)**: XSS 자체가 실행되지 않으므로 링크 변조 POST 가 발생하지 않는다.
+4. **업로드**: `webshell.sh` 는 확장자 화이트리스트에서 거부되고, 이미지라도 Pillow 재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
+5. **서버 실행**: `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 가 실행하지 않고 **평문 소스**만 반환한다. `pwned_*.txt` 가 안 생긴다(= `db.sqlite3` 를 읽는 RCE 경로도 함께 차단).
+6. **Git SECRET_KEY → 세션 위조**: `DJANGO_SECRET_KEY` 를 교체(rotate)하고 재기동하면, 과거 키로 위조한 쿠키를 보내도 `/operator/` 가 **로그인 페이지로 리다이렉트**된다(= 위조 무효화).
+7. **DB 파일 노출(SQLite)**: 파일 하나라 "최소 권한 범위 축소"가 불가능하다. 대신 **RCE 차단**(위 5)으로 파일을 못 읽게 하고, **비밀번호 해시**(§5)로 털려도 평문이 바로 드러나지 않게 한다.
+
+> 비밀번호 해시 vs 복원 필요 PII(요구사항 9)의 상세 구분은 **§5** 참고.
+
+---
+
+> 관련 문서: 공격 절차는 `docs/DEMO.md`, 조사 절차는 `docs/INVESTIGATION.md`.

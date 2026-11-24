@@ -63,7 +63,7 @@ portfolio-incident-lab/
 ├─ deploy/systemd/                  # (선택) systemd 유닛 + 비관리자 실행 안내
 ├─ attack/                          # 실습 payload(수동, 자동 성공 버튼 아님)
 │  ├─ webshell.sh  xss_forced_action.txt  xss_session_theft.txt
-├─ docs/{ARCHITECTURE,DEMO,INVESTIGATION,FIX_MODE}.md
+├─ docs/{ARCHITECTURE,DEMO,INVESTIGATION,VULN_FIX_COMPARISON}.md
 ├─ shared/uploads/{avatars,_evidence}/          # Django↔실행 서비스 공유
 ├─ requirements.txt  .env.example
 ```
@@ -121,7 +121,7 @@ bash scripts/run_web.sh
 #   → 과거 키로 위조한 운영자 세션 쿠키가 무효가 된다(secret_key_demo.py 가 로그인 페이지로 튕김).
 # (DB 는 SQLite 파일 하나라 DB 계정/비밀번호 교체 단계는 없다.)
 
-# 같은 시연 반복 → docs/FIX_MODE.md 의 "어디서 막히나" 확인
+# 같은 시연 반복 → docs/VULN_FIX_COMPARISON.md "부록 C. 어디서 막히나" 확인
 ```
 
 ## 4. 관리 명령 / 상태
