@@ -15,7 +15,6 @@
 |---|---|---|---|---|
 | `LAB_COMMENTS_RENDER_SAFE` | `False` | **`True`** | `False` | 저장형 XSS |
 | `SESSION_COOKIE_HTTPONLY` | `True` | **`False`** | `True` | 세션 쿠키 탈취 |
-| `SESSION_COOKIE_SAMESITE` | (기본) | (기본) | **`"Strict"`** | cross-site 요청(CSRF, 심층 방어) |
 | `LAB_UPLOAD_VALIDATE_IMAGE` | `True` | **`False`** | `True` | 파일 업로드 |
 | `LAB_UPLOAD_ALLOWED_EXT` | png/jpg/jpeg/gif | **`[]`** | png/jpg/jpeg | 파일 업로드 |
 | `LAB_RUN_UPLOADS` | `False` | **`True`** | `False` | 업로드 파일 실행(RCE) |
@@ -98,7 +97,6 @@ SESSION_COOKIE_HTTPONLY = False   # document.cookie 로 sessionid 읽힘 → 세
 
 # fixed.py
 SESSION_COOKIE_HTTPONLY = True    # JS 에서 쿠키 접근 불가
-SESSION_COOKIE_SAMESITE = "Strict"  # cross-site 자동 전송 억제(CSRF 완화, 심층 방어)
 ```
 
 | | 취약모드 | 수정모드 |
@@ -341,7 +339,6 @@ bash scripts/run_web.sh
 |---|---|---|---|
 | 저장형 XSS | 허용목록 새니타이저 | **출력** 시 `c.safe_body`(정화) | `LAB_COMMENTS_RENDER_SAFE=False` + `board/sanitize.py` |
 | 세션 탈취 | 세션 쿠키 HttpOnly | `document.cookie` 접근 불가 | `SESSION_COOKIE_HTTPONLY=True` |
-| cross-site 요청(CSRF) | SameSite 강화 | cross-site 자동 전송 억제(심층 방어) | `SESSION_COOKIE_SAMESITE="Strict"` |
 | 업로드 | 이미지 검증 + 재인코딩 | **저장** 전 거부/정화 | `LAB_UPLOAD_VALIDATE_IMAGE=True` |
 | 서버 실행 | 업로드 파일 실행 차단 | Django 가 실행 거부(소스만) | `LAB_RUN_UPLOADS=False` |
 | Git SECRET_KEY → 세션 위조 | **키 교체(rotate)** | 위조 쿠키 거부(로그인 요구) | `DJANGO_SECRET_KEY` 재발급 후 재기동 |

@@ -9,7 +9,6 @@ LAB_COMMENTS_RENDER_SAFE = False
 
 # 세션 쿠키 HttpOnly 켬 -> 자바스크립트로 쿠키 못 읽음
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Strict"
 
 # 업로드는 이미지만 + 다시 저장 -> 웹쉘 업로드 막힘
 LAB_UPLOAD_VALIDATE_IMAGE = True
