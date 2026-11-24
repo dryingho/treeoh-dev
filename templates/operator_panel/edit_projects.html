@@ -16,6 +16,8 @@
       <input type="text" name="summary" value="{{ p.summary }}">
       <label>기술 (쉼표로 구분 → 태그로 표시)</label>
       <input type="text" name="tech" value="{{ p.tech }}">
+      <label>링크 (카드 클릭 시 이동, 비우면 링크 없음)</label>
+      <input type="text" name="link" value="{{ p.link }}" placeholder="https://...">
       <label>표시 순서(order)</label>
       <input type="number" name="order" value="{{ p.order }}" style="width:120px">
       <p>
@@ -40,6 +42,8 @@
     <input type="text" name="summary" placeholder="한 줄 요약">
     <label>기술 (쉼표로 구분)</label>
     <input type="text" name="tech" placeholder="React, Django">
+    <label>링크 (카드 클릭 시 이동)</label>
+    <input type="text" name="link" placeholder="https://...">
     <label>표시 순서(order)</label>
     <input type="number" name="order" value="0" style="width:120px">
     <p><button class="btn" type="submit">추가</button></p>

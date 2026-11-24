@@ -26,6 +26,7 @@
   </div>
   <div class="grid">
     {% for p in projects %}
+      {% if p.link %}<a href="{{ p.link }}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit;display:block">{% endif %}
       <article class="project">
         <h3>{{ p.title }}</h3>
         <p>{{ p.summary }}</p>
@@ -33,6 +34,7 @@
           {% for t in p.tech_list %}<span class="tag">{{ t }}</span>{% endfor %}
         </div>
       </article>
+      {% if p.link %}</a>{% endif %}
     {% endfor %}
   </div>
 </section>

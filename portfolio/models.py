@@ -7,6 +7,7 @@ class Project(models.Model):
     summary = models.CharField(max_length=255, blank=True, default="")
     description = models.TextField(blank=True, default="")
     tech = models.CharField(max_length=200, blank=True, default="")
+    link = models.CharField(max_length=500, blank=True, default="")  # 카드 클릭 시 이동할 주소(비우면 링크 없음)
     order = models.IntegerField(default=0)
 
     class Meta:

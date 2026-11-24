@@ -105,6 +105,7 @@ def edit_projects(request):
                 title=(request.POST.get("title") or "새 프로젝트").strip(),
                 summary=request.POST.get("summary", "").strip(),
                 tech=request.POST.get("tech", "").strip(),
+                link=request.POST.get("link", "").strip(),
                 order=_to_int(request.POST.get("order"), 0),
             )
             save_log(request, "project_update", "project:%s" % p.id, "", "추가: %s" % p.title)
@@ -117,13 +118,14 @@ def edit_projects(request):
             messages.success(request, "프로젝트가 삭제되었습니다.")
         else:
             p = get_object_or_404(Project, pk=request.POST.get("id"))
-            old = "%s | %s | %s | order=%s" % (p.title, p.summary, p.tech, p.order)
+            old = "%s | %s | %s | %s | order=%s" % (p.title, p.summary, p.tech, p.link, p.order)
             p.title = (request.POST.get("title", p.title) or p.title).strip()
             p.summary = request.POST.get("summary", p.summary)
             p.tech = request.POST.get("tech", p.tech)
+            p.link = request.POST.get("link", p.link)
             p.order = _to_int(request.POST.get("order"), p.order)
             p.save()
-            new = "%s | %s | %s | order=%s" % (p.title, p.summary, p.tech, p.order)
+            new = "%s | %s | %s | %s | order=%s" % (p.title, p.summary, p.tech, p.link, p.order)
             save_log(request, "project_update", "project:%s" % p.id, old, new)
             messages.success(request, "저장되었습니다.")
         return redirect("operator:edit_projects")

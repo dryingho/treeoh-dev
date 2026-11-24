@@ -32,9 +32,9 @@ CUSTOMERS = [
 
 # 프로젝트: (제목, 요약, 설명, 기술)
 PROJECTS = [
-    ("실시간 대시보드", "실시간 모니터링", "지표를 실시간으로 보여주는 프로젝트(가상).", "React, Django"),
-    ("추천 시스템 PoC", "추천 엔진", "행동 로그 기반 추천 PoC(가상).", "Python, PostgreSQL"),
-    ("보안 실습 포털", "취약점 재현 환경", "이 사이트가 그 결과물입니다(가상).", "Django, PostgreSQL"),
+    ("실시간 대시보드", "실시간 모니터링", "지표를 실시간으로 보여주는 프로젝트(가상).", "React, Django", "https://demo.example.test/dashboard"),
+    ("추천 시스템 PoC", "추천 엔진", "행동 로그 기반 추천 PoC(가상).", "Python, PostgreSQL", "https://demo.example.test/recsys"),
+    ("보안 실습 포털", "취약점 재현 환경", "이 사이트가 그 결과물입니다(가상).", "Django, PostgreSQL", "https://demo.example.test/seclab"),
 ]
 
 # 사고 발견용 조롱 게시글 제목
@@ -78,10 +78,10 @@ class Command(BaseCommand):
 
         # 2) 프로젝트
         order = 0
-        for title, summary, desc, tech in PROJECTS:
+        for title, summary, desc, tech, link in PROJECTS:
             Project.objects.get_or_create(
                 title=title,
-                defaults={"summary": summary, "description": desc, "tech": tech, "order": order},
+                defaults={"summary": summary, "description": desc, "tech": tech, "link": link, "order": order},
             )
             order += 1
 
