@@ -9,7 +9,7 @@ from board.models import Comment, Post
 from demo_records.models import DemoCustomer
 from lab.models import CollectorHit
 from operator_panel.models import AuditLog
-from portfolio.models import Project, SiteLink
+from portfolio.models import Project
 from uploads.models import UploadRecord
 
 
@@ -29,14 +29,7 @@ class Command(BaseCommand):
         AuditLog.objects.all().delete()
         CollectorHit.objects.all().delete()
 
-        # 사이트 링크는 삭제하지 않는다. 공격으로 '변조된'(is_defaced) 링크만
-        # 원래 주소로 되돌리고, 운영자가 정상적으로 설정한 링크는 그대로 둔다.
-        for link in SiteLink.objects.all():
-            if link.is_defaced:
-                link.url = link.original_url or link.url
-                link.is_defaced = False
-                link.updated_by = ""
-                link.save()
+        # 사이트 링크(SiteLink)는 삭제하지 않는다. 운영자가 설정한 링크를 그대로 둔다.
 
         # 2) 업로드/증거 파일 지우기
         #    단, 현재 운영자 프로필 사진으로 쓰는 파일은 보존한다.

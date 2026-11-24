@@ -31,12 +31,11 @@ DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 SECRET_KEY 노출 → 
 
 - **저장형 XSS**: 댓글 **출력 경로**에서 발생(`|safe`). 저장은 가공하지 않음.
 - **세션**: 기본 Django 는 `HttpOnly=True` 라 `document.cookie` 로 세션 미노출.
-  - **권한 악용(강제 요청)**: HttpOnly 여도 가능(브라우저가 쿠키 자동 첨부).
-  - **세션 탈취**: `SESSION_COOKIE_HTTPONLY=False`(취약 설정에만) 필요.
+  - **세션 탈취**: `SESSION_COOKIE_HTTPONLY=False`(취약 설정에만) 필요. 탈취한 `sessionid`
+    쿠키(서명 쿠키라 그 자체가 전체 세션)를 재생하면 로그인 없이 운영자 권한 획득.
   - 수집 서버는 **로컬 모의**(`/lab/collector/`), 외부 전송 없음.
 - **업로드 실행**: 업로드한 `.sh/.cgi` 를 **Django 가 `/media/avatars/<파일>` 에서 직접 실행**
   (취약 모드에서만). 증거 파일로 검증, 리버스 셸 없음. Django 를 비(非)root 로 실행할 것.
-- **변조**: 사이트 링크 설정 변경(값/시각 기록). **클릭 시 이동**(자동 리다이렉트 아님).
 - **Git 노출 → 세션 위조**: 과거 커밋에 `SECRET_KEY` 하드코딩(→2차 env). 세션이 **서명 쿠키**
   (`signed_cookies`)라, 유출된 키로 **운영자 세션 쿠키를 위조**해 로그인 없이 권한 획득.
   방어는 **키 교체(rotate)** — 재발급하면 과거 키로 위조한 쿠키가 무효가 된다.
@@ -62,7 +61,7 @@ portfolio-incident-lab/
 │  └─ leak_demo.py                 # DB 유출 범위 검증(db.sqlite3 직접 읽기)
 ├─ deploy/systemd/                  # (선택) systemd 유닛 + 비관리자 실행 안내
 ├─ attack/                          # XSS 실습 payload(수동, 자동 성공 버튼 아님)
-│  ├─ xss_forced_action.txt  xss_session_theft.txt  01_xss_alert.txt  02_xss_cookie.txt
+│  ├─ xss_session_theft.txt  01_xss_alert.txt  02_xss_cookie.txt
 ├─ example_payload/webshell.cgi     # 업로드 실행(RCE) 실습용 예시 웹셸(CGI 폼)
 ├─ docs/{ARCHITECTURE,DEMO,INVESTIGATION,VULN_FIX_COMPARISON}.md
 ├─ shared/uploads/{avatars,_evidence}/          # Django↔실행 서비스 공유

@@ -28,7 +28,7 @@
 | 앱 | 책임 | 관련 취약점 |
 |---|---|---|
 | `accounts` | 운영자 프로필(소개/사진) | 업로드 저장 대상 |
-| `portfolio` | 소개/프로젝트/메인/사이트 링크 | 사이트 변조 대상(`SiteLink`) |
+| `portfolio` | 소개/프로젝트/메인/사이트 링크 | 메인 페이지 링크(`SiteLink`) |
 | `board` | 게시글/댓글 | **저장형 XSS 발생 지점**(댓글 출력) |
 | `operator_panel` | 운영자 로그인/수정/감사 로그 | 권한 악용 대상 엔드포인트 |
 | `uploads` | 프로필 사진 업로드 | **파일 업로드 진입점** |
@@ -50,18 +50,13 @@
   - `LAB_COMMENTS_RENDER_SAFE=True`(vulnerable) → 템플릿이 `{{ body|safe }}` → **실행**.
   - `False`(base/fixed) → Django **자동 이스케이프** → 코드가 텍스트로 표시(안전).
 - **HttpOnly 세션 쿠키의 영향**: 기본 Django 는 `SESSION_COOKIE_HTTPONLY=True` 라서
-  `document.cookie` 로 `sessionid` 를 **읽을 수 없다**. 따라서:
-  - **시나리오 A (권한 악용/강제 요청)**: 피해 운영자의 브라우저가 쿠키를 자동
-    첨부하므로 **HttpOnly 여도 가능**. CSRF 토큰은 same-origin 스크립트가
-    `csrftoken` 쿠키에서 읽어 헤더로 넣는다(`CSRF_COOKIE_HTTPONLY=False` 기본값)
-    → CSRF 보호만으로 same-origin XSS 를 막지 못함.
-  - **시나리오 B (세션 탈취/계정 이전)**: `document.cookie` 로 `sessionid` 를 읽어야
-    하므로 **추가 취약 설정 `SESSION_COOKIE_HTTPONLY=False` 가 필요**하다. 이 설정은
-    `vulnerable.py` 에만 있고 그 이유를 주석에 명시했다. 설정이 없으면 B 는 재현되지
-    않으며 A 만 가능하다.
+  `document.cookie` 로 `sessionid` 를 **읽을 수 없다**. **세션 탈취(시나리오 B)** 는
+  `document.cookie` 로 `sessionid` 를 읽어야 하므로 **추가 취약 설정
+  `SESSION_COOKIE_HTTPONLY=False` 가 필요**하다. 이 설정은 `vulnerable.py` 에만 있고
+  그 이유를 주석에 명시했다. 설정이 없으면 세션 탈취는 재현되지 않는다.
 - **세션 저장 방식(중요)**: 이 랩은 세션을 **서명 쿠키**(`SESSION_ENGINE=signed_cookies`)로
   저장한다. 세션 전체가 `SECRET_KEY` 로 서명되어 쿠키에 담긴다. 그래서 (1) 탈취한 `sessionid`
-  쿠키 자체가 곧 전체 세션이고, (2) `SECRET_KEY` 가 유출되면 쿠키를 **위조**할 수도 있다(§D).
+  쿠키 자체가 곧 전체 세션이고, (2) `SECRET_KEY` 가 유출되면 쿠키를 **위조**할 수도 있다(§C).
 - **모의 처리**: 공격자의 "쿠키 수집 서버"는 외부가 아니라 **VM 내부 로컬 엔드포인트**
   `/lab/collector/` 로 모의한다. 수집 결과는 DB(`CollectorHit`)와
   `lab_collector/stolen_cookies.log` 에 남는다.
@@ -77,7 +72,7 @@
 - **URL 연결**: 업로드 저장 시 `served_url = http://localhost:8000/media/avatars/<파일>` 기록.
 - **실행 권한/격리**: Django 프로세스 계정으로 실행된다 → **Django 를 비(非)root 로 실행**해야
   실행 계정이 제한된다. 실행 스크립트에는 **SQLite DB 파일 경로**가 환경변수(`LAB_LEAK_DB_NAME`)로
-  전달되며, 그 파일을 읽으면 DB 전체가 노출된다(§E). 경로 이탈 방지(`avatars/` 하위·파일명만)로
+  전달되며, 그 파일을 읽으면 DB 전체가 노출된다(§D). 경로 이탈 방지(`avatars/` 하위·파일명만)로
   임의 파일 실행을 막는다.
 - **검증 방식**: 리버스 셸 불필요. `webshell.cgi` 는 명령 입력형이라 실행 시 폼이 뜨고, 폼에
   `whoami`·`id`·`hostname` 를 입력해 서버 측 실행을 확인한다. 접근/실행은 `_evidence/exec_access.log`
@@ -85,28 +80,20 @@
 - **단계 분리**: ① 파일 저장(`UploadRecord`, 디스크) ② 파일 접근(`exec_access.log` 의 `GET`)
   ③ 서버 측 실행(`exec_access.log` 의 `EXEC` + 폼 명령 출력) — 각각 별도 아티팩트.
 
-### (C) 사이트 변조와 리다이렉트
-- 변조는 **사이트 링크 설정(`SiteLink`) 변경**으로 일어난다. 변경 값/시각/주체를
-  `AuditLog` 에 기록한다.
-- **기본 시나리오는 "클릭 시 이동"**(클릭형). 메인 페이지가 자동으로 리다이렉트되지
-  않으므로 조사자는 사이트를 계속 확인할 수 있다. 페이지 접속 즉시 이동(HTTP 3xx /
-  meta refresh / JS)은 구현하지 않는다(개념만 FIX 문서에서 비교).
-- 업로드만으로 리다이렉트가 자동 발생하지 않는다. 변조는 권한 악용(시나리오 A)의 결과다.
-
-### (D) Git 이력의 SECRET_KEY 노출 → 운영자 세션 위조
+### (C) Git 이력의 SECRET_KEY 노출 → 운영자 세션 위조
 - `scripts/create_lab_git_history.sh` 가 **1차 커밋(하드코딩) → 2차 커밋(환경 변수)** 의
   이력을 만든다. 과거 커밋에 `SECRET_KEY` 값이 그대로 남는다.
 - **payoff**: 세션이 서명 쿠키(§A)라, 유출된 `SECRET_KEY` 로 **운영자 인증 세션 쿠키를 위조**할
   수 있다. `scripts/secret_key_demo.py` 가 유출 키로 서명해 쿠키를 만들고, 라이브 서버
   `/operator/` 에 **로그인 없이 200** 으로 접근됨을 증거(`_evidence/session_forge_*.txt`)로 남긴다.
   - 세션 인증 해시(`get_session_auth_hash`)는 **사용자 비밀번호 해시 + SECRET_KEY** 로 계산된다.
-    해시는 `db.sqlite3`(§E)에서, 키는 Git 에서 — 두 유출이 합쳐져 "로그인 없는 운영자"가 된다.
+    해시는 `db.sqlite3`(§D)에서, 키는 Git 에서 — 두 유출이 합쳐져 "로그인 없는 운영자"가 된다.
 - **교훈/대응**: "파일에서 지워도 과거 커밋에 영구히 남는다 → **키를 교체(rotate)** 해야 무효화".
   `DJANGO_SECRET_KEY` 재발급 후 재기동하면 과거 키로 위조한 쿠키는 거부된다(로그인 페이지로).
 - **확보 경로(기본)**: 서버의 실습 프로젝트 디렉터리에 `.git` 이 남아 있는 경우.
   외부 GitHub 에 비밀을 게시하지 않는다.
 
-### (E) DB 유출 범위 — SQLite 는 파일 하나
+### (D) DB 유출 범위 — SQLite 는 파일 하나
 - DB 는 장고 내장 **SQLite 파일**(`db.sqlite3`)이다. **계정/권한(GRANT) 경계가 없으므로**
   "최소 권한 계정이 일부 테이블만 본다"는 범위 제한이 성립하지 않는다.
 - Django 로그인 계정(`auth_user`)은 **기본 해시(PBKDF2)** 유지.

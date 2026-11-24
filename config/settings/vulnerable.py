@@ -9,7 +9,7 @@ LAB_COMMENTS_RENDER_SAFE = True
 
 # 세션 쿠키 HttpOnly 끄기.
 # 이걸 꺼야 자바스크립트(document.cookie)로 sessionid 를 읽어 세션 탈취가 된다.
-# (안 끄면 '강제 요청'형 권한 악용은 되지만 쿠키 탈취는 안 된다.)
+# (안 끄면 쿠키 자체를 JS 로 읽을 수 없어 세션 탈취가 안 된다.)
 SESSION_COOKIE_HTTPONLY = False
 
 # 업로드 검사 끄기 -> .sh 같은 파일도 그냥 올라간다

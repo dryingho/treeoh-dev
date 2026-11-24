@@ -9,7 +9,6 @@ from django.views.decorators.csrf import csrf_exempt
 from board.models import Comment, Post
 from demo_records.models import DemoCustomer
 from operator_panel.models import AuditLog
-from portfolio.models import SiteLink
 from uploads.models import UploadRecord
 from .models import CollectorHit
 
@@ -67,7 +66,6 @@ def status(request):
             "posts": Post.objects.count(),
             "comments": Comment.objects.count(),
             "comments_script_like": script_comments,
-            "defaced_links": SiteLink.objects.filter(is_defaced=True).count(),
             "upload_exec_candidates": UploadRecord.objects.filter(is_executable_candidate=True).count(),
             "collector_hits": CollectorHit.objects.count(),
             "collector_hits_with_sessionid": session_hits,

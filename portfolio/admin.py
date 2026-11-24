@@ -11,5 +11,4 @@ class ProjectAdmin(admin.ModelAdmin):
 
 @admin.register(SiteLink)
 class SiteLinkAdmin(admin.ModelAdmin):
-    list_display = ("key", "label", "url", "is_defaced", "updated_at", "updated_by")
-    list_filter = ("is_defaced",)
+    list_display = ("key", "label", "url", "updated_at", "updated_by")

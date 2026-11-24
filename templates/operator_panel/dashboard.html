@@ -16,13 +16,12 @@
 <section class="card">
   <h3>현재 사이트 링크</h3>
   <table>
-    <thead><tr><th>키</th><th>표시</th><th>주소</th><th>상태</th><th>변경 시각</th></tr></thead>
+    <thead><tr><th>키</th><th>표시</th><th>주소</th><th>변경 시각</th></tr></thead>
     <tbody>
     {% for l in links %}
       <tr>
         <td><code>{{ l.key }}</code></td><td>{{ l.label }}</td>
         <td class="muted">{{ l.url }}</td>
-        <td>{% if l.is_defaced %}<span class="badge danger">변조</span>{% else %}<span class="badge ok">정상</span>{% endif %}</td>
         <td class="muted">{{ l.updated_at|date:"m-d H:i:s" }}</td>
       </tr>
     {% endfor %}

@@ -3,7 +3,7 @@
 {% block content %}
 <section class="card">
   <h2>메인 페이지 링크 수정</h2>
-  <p class="muted">이 엔드포인트가 '사이트 변조'의 대상입니다. 변경 시 전/후 값과 시각이 감사 로그에 기록됩니다.</p>
+  <p class="muted">메인 페이지에 표시되는 링크를 변경합니다. 변경 시 전/후 값과 시각이 감사 로그에 기록됩니다.</p>
   {% for l in links %}
     <form method="post" style="border-top:1px solid var(--line);padding:12px 0">
       {% csrf_token %}

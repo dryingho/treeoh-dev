@@ -85,7 +85,7 @@ class Command(BaseCommand):
             )
             order += 1
 
-        # 3) 메인 링크 (resume 가 변조 대상)
+        # 3) 메인 페이지 링크
         links = [
             ("resume", "이력서/소개 보기", "/about/"),
             ("github", "GitHub", "https://example.test/ohjuseong"),
@@ -93,7 +93,7 @@ class Command(BaseCommand):
         ]
         for key, label, url in links:
             SiteLink.objects.get_or_create(
-                key=key, defaults={"label": label, "url": url, "original_url": url}
+                key=key, defaults={"label": label, "url": url}
             )
 
         # 4) 게시글 (공지 + 조롱 글)
