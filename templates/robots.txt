@@ -2,7 +2,6 @@ User-agent: *
 Disallow: /admin/
 Disallow: /operator/
 Disallow: /operator/audit/
-Disallow: /records/
 Disallow: /uploads/avatar/
 Disallow: /media/avatars/
 Disallow: /lab/status/

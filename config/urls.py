@@ -17,7 +17,8 @@ urlpatterns = [
     path("board/", include("board.urls")),         # 게시판/게시글/댓글
     path("operator/", include("operator_panel.urls")),  # /operator/ 운영자 화면
     path("uploads/", include("uploads.urls")),     # 프로필 사진 업로드
-    path("records/", include("demo_records.urls")),# 가상 고객 데이터(열람 제한)
+    # 가상 고객 데이터(demo_records)는 전용 웹 페이지를 두지 않는다.
+    # 유출은 오직 DB 파일(db.sqlite3) 읽기(RCE)로만 재현된다 — docs/VULN_FIX_COMPARISON.md §7.
     path("lab/", include("lab.urls")),             # 수집기(모의)/상태/증거
 ]
 

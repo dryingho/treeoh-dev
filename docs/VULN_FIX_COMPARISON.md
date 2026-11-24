@@ -195,20 +195,17 @@ result = subprocess.run([path], capture_output=True, # ["bash", path] 아님!
 
 ## 5. 민감정보 평문 저장 · 접근 통제
 
-**위치**: `demo_records/models.py`, `demo_records/views.py`
-**원인**: 복원이 필요 없는 비밀번호를 **평문 저장**(안티패턴). 접근 통제 자체는 모든 모드 공통으로 존재.
+**위치**: `demo_records/models.py`
+**원인**: 복원이 필요 없는 비밀번호를 **평문 저장**(안티패턴). 이 데이터는 **전용 웹 페이지로
+노출하지 않는다** — 유출은 오직 **DB 파일(`db.sqlite3`) 읽기(RCE, §7)** 로만 재현된다.
+(즉 "운영자 세션만 얻으면 화면에서 다 본다"는 지름길을 두지 않고, 데이터 노출을 RCE 경로로 일원화.)
 
 ```python
-# demo_records/models.py
+# demo_records/models.py — 데이터는 DB 에만 존재(전용 조회 화면 없음)
 class DemoCustomer(models.Model):
     ...
     # 평문 비밀번호: '평문 저장이 왜 위험한지' 보여주는 용도
     lab_plaintext_password = models.CharField(max_length=120, blank=True, default="")
-
-# demo_records/views.py
-@login_required                     # 접근 통제: 비로그인 접근 차단(모든 모드 공통)
-def record_list(request):
-    return render(request, "demo_records/list.html", {"customers": DemoCustomer.objects.all()})
 ```
 
 **해시 vs 복호 가능 암호화 (핵심 구분)**
@@ -221,7 +218,7 @@ def record_list(request):
 **방어 방법**
 - 비밀번호는 **해시(+salt, 느린 KDF)**. 평문/가역 저장 금지. `lab_plaintext_password` 는 **안티패턴 예시**이며 실제라면 제거 대상.
 - 복원이 필요한 PII 는 **최소 수집 + 암호화 저장 + 접근 통제 + 감사 로그**.
-- **인증·인가 분리**: `@login_required`(인증)에 더해 **역할/소유자 기반 인가**로 과다 조회 방지.
+- **최소 노출**: 민감 데이터에 전용 조회 화면을 두지 않는다. 꼭 필요하면 **역할 기반 인가 + 감사 로그 + 최소 필드**로 과다 조회를 막는다.
 
 ---
 
