@@ -3,13 +3,7 @@
 {% block content %}
 <section class="card" style="max-width:620px">
   <h2>프로필 사진 업로드</h2>
-  {% if validate_on %}
-    <p><span class="badge ok">검증 ON</span> 이미지 확장자 화이트리스트 + Pillow 재인코딩이 적용됩니다.</p>
-  {% else %}
-    <p><span class="badge danger">검증 OFF</span> 확장자/내용 검증이 없습니다. (취약 실습)
-       업로드된 <code>.sh/.cgi</code> 파일은 <b>업로드된 그 주소</b>({{ run_base }}/media/avatars/파일명)에
-       접근하면 파일 자신이 그대로 실행될 수 있습니다.</p>
-  {% endif %}
+  <p class="muted">프로필 사진으로 쓸 이미지를 업로드하세요.</p>
 
   {% if profile.avatar_url %}
     <p>현재: <a href="{{ profile.avatar_url }}">{{ profile.avatar.name }}</a></p>
