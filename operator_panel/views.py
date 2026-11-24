@@ -6,8 +6,15 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.models import OperatorProfile
-from portfolio.models import SiteLink
+from portfolio.models import Project, SiteLink
 from .models import AuditLog
+
+
+def _to_int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 # 활동 기록 저장하기
@@ -86,6 +93,41 @@ def edit_links(request):
         messages.success(request, "링크가 변경되었습니다.")
         return redirect("operator:dashboard")
     return render(request, "operator_panel/edit_links.html", {"links": SiteLink.objects.all()})
+
+
+# 대표 프로젝트(홈 미리보기) 수정
+@login_required
+def edit_projects(request):
+    if request.method == "POST":
+        form_action = request.POST.get("form_action", "save")
+        if form_action == "add":
+            p = Project.objects.create(
+                title=(request.POST.get("title") or "새 프로젝트").strip(),
+                summary=request.POST.get("summary", "").strip(),
+                tech=request.POST.get("tech", "").strip(),
+                order=_to_int(request.POST.get("order"), 0),
+            )
+            save_log(request, "project_update", "project:%s" % p.id, "", "추가: %s" % p.title)
+            messages.success(request, "프로젝트가 추가되었습니다.")
+        elif form_action == "delete":
+            p = get_object_or_404(Project, pk=request.POST.get("id"))
+            title = p.title
+            p.delete()
+            save_log(request, "project_update", "project", title, "삭제됨")
+            messages.success(request, "프로젝트가 삭제되었습니다.")
+        else:
+            p = get_object_or_404(Project, pk=request.POST.get("id"))
+            old = "%s | %s | %s | order=%s" % (p.title, p.summary, p.tech, p.order)
+            p.title = (request.POST.get("title", p.title) or p.title).strip()
+            p.summary = request.POST.get("summary", p.summary)
+            p.tech = request.POST.get("tech", p.tech)
+            p.order = _to_int(request.POST.get("order"), p.order)
+            p.save()
+            new = "%s | %s | %s | order=%s" % (p.title, p.summary, p.tech, p.order)
+            save_log(request, "project_update", "project:%s" % p.id, old, new)
+            messages.success(request, "저장되었습니다.")
+        return redirect("operator:edit_projects")
+    return render(request, "operator_panel/edit_projects.html", {"projects": Project.objects.all()})
 
 
 # 활동 기록 보기

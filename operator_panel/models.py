@@ -9,6 +9,7 @@ class AuditLog(models.Model):
         ("login", "로그인"),
         ("login_failed", "로그인 실패"),
         ("avatar_upload", "프로필 사진 업로드"),
+        ("project_update", "대표 프로젝트 수정"),
     ]
     actor = models.CharField(max_length=80, blank=True, default="")
     action = models.CharField(max_length=40, choices=ACTIONS)
