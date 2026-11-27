@@ -1,5 +1,4 @@
-# 공통 설정. 이 파일만 쓰면 '안전한 기본값'으로 동작한다.
-# 취약 동작은 vulnerable.py, 고친 동작은 fixed.py 에서만 켠다.
+# 공통 설정 (기본값은 안전). vulnerable.py / fixed.py 에서 동작을 바꾼다.
 import os
 from pathlib import Path
 
@@ -12,9 +11,7 @@ except Exception:
 # 프로젝트 최상위 폴더
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
-# [실습] SECRET_KEY 는 세션 쿠키·토큰 '서명'에 쓰인다(아래 SESSION_ENGINE 참고).
-# 이 값이 Git 이력에 노출되면 공격자가 유효한 운영자 세션 쿠키를 '위조'할 수 있다.
-# 기본값은 create_lab_git_history.sh 가 과거 커밋에 심는 값과 동일하게 맞춘다(실습 재현).
+# SECRET_KEY: 세션 쿠키·토큰 서명에 사용. 운영 환경에서는 환경변수로 주입한다.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-lab-2019-committed-by-mistake")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,treeoh.dryingho.com").split(",")
@@ -76,10 +73,7 @@ TEMPLATES = [
     },
 ]
 
-# 데이터베이스: 장고 기본 내장 DB(SQLite) 파일 하나를 쓴다. 별도 DB 서버/계정 없음.
-# 주의: SQLite 에는 사용자 계정/권한(GRANT) 개념이 없다. 따라서 '최소 권한 유출 범위'
-#       실습(app_legacy, permission denied)은 적용되지 않는다. 대신 DB 유출은
-#       'db.sqlite3 파일을 읽을 수 있으면 DB 전체가 노출된다'는 성격이 된다.
+# 데이터베이스: SQLite 파일 하나. 별도 DB 서버/계정 없음.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -106,27 +100,21 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/operator/login/"
 
-# 세션 저장 방식: 서명 쿠키(stateless). 세션 전체가 SECRET_KEY 로 '서명'되어 쿠키에 담긴다.
-# → SECRET_KEY 가 노출되면 공격자가 유효한 운영자 세션 쿠키를 '위조'할 수 있다(Git 노출 실습).
-#   (DB 세션이었다면 SECRET_KEY 만으로는 위조가 안 된다 — 서명 쿠키라서 레버가 된다.)
+# 세션 저장 방식: 서명 쿠키 (SECRET_KEY 로 서명)
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 
-# 세션 쿠키: 기본은 안전(HttpOnly 켬). vulnerable.py 에서만 끈다.
+# 세션 쿠키 HttpOnly
 SESSION_COOKIE_HTTPONLY = True
 
-# ===== 실습 켜고 끄는 스위치 (기본값은 안전) =====
+# ===== 기능 플래그 (기본값은 안전) =====
 LAB_MODE = "base"
-LAB_COMMENTS_RENDER_SAFE = False          # True 면 댓글을 그대로 출력 -> XSS
+LAB_COMMENTS_RENDER_SAFE = False          # True 면 댓글 원문 그대로 출력
 LAB_UPLOAD_VALIDATE_IMAGE = True          # True 면 이미지 검사/재저장
 LAB_UPLOAD_ALLOWED_EXT = [".png", ".jpg", ".jpeg", ".gif"]
 
 # 업로드 파일 주소를 만들 때 쓰는 베이스 (보통 Django 주소와 동일)
 LAB_RUN_BASE_URL = os.environ.get("LAB_RUN_BASE_URL", "http://localhost:8000")
-# True 면 /media/avatars/<파일>(.sh/.cgi) 에 접속할 때 '파일 자신'을 실행한다 (취약).
+# True 면 /media/avatars/<파일> 접속 시 파일 자신을 실행한다
 LAB_RUN_UPLOADS = False
-
-# Git 노출 시나리오: 위에서 정의한 SECRET_KEY 자체가 '과거 커밋에 노출되는 비밀'이다.
-# (create_lab_git_history.sh 가 1차 커밋에 이 값을 하드코딩 → scripts/secret_key_demo.py
-#  가 유출된 키로 운영자 세션 쿠키를 위조한다. 별도의 DB 계정/비밀번호 값은 쓰지 않는다.)
 
 LAB_WARNING = "⚠️ 교육용으로 일부러 취약하게 만든 환경입니다. 실제 서비스/인물과 무관."

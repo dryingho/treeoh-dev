@@ -63,7 +63,7 @@ def post_detail(request, pk):
     return render(request, "board/post_detail.html", {
         "post": post,
         "comments": post.comments.all(),
-        # 이 값이 True 면 댓글을 그대로 출력해서 XSS 가 터진다
+        # 댓글 원문 그대로 출력 여부
         "lab_render_safe": settings.LAB_COMMENTS_RENDER_SAFE,
     })
 
@@ -77,7 +77,7 @@ def add_comment(request, pk):
         if body.strip() == "":
             messages.error(request, "댓글 내용을 입력하세요.")
         else:
-            # 입력을 그대로 저장한다 (일부러 안전 처리 안 함)
+            # 입력을 그대로 저장한다
             Comment.objects.create(
                 post=post,
                 author_name=author[:80],

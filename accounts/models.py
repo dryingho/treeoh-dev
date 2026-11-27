@@ -7,7 +7,7 @@ class OperatorProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     display_name = models.CharField(max_length=80, default="운영자")
     bio = models.TextField(blank=True, default="")
-    # 사진을 ImageField 가 아니라 FileField 로 둔다 (취약 실습에서 .sh 같은 파일도 올리려고)
+    # 아바타는 FileField (이미지 외 파일도 저장 가능)
     avatar = models.FileField(upload_to="avatars/", blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 

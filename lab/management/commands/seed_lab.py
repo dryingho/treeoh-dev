@@ -14,7 +14,7 @@ from uploads.models import UploadRecord
 
 User = get_user_model()
 
-# 운영자 계정 (실습용 고정 값)
+# 운영자 계정
 OPERATOR_ID = "operator"
 OPERATOR_PW = "operator123!"
 
@@ -37,22 +37,16 @@ PROJECTS = [
     ("보안 실습 포털", "취약점 재현 환경", "이 사이트가 그 결과물입니다(가상).", "Django, PostgreSQL", "https://demo.example.test/seclab"),
 ]
 
-# 사고 발견용 조롱 게시글 제목
+# 샘플 게시글 제목
 MOCK_TITLE = "오주성 포트폴리오 사이트 대학생한테 다 털렸죠?ㅋㅋㅋㅋㅋ"
 
-# 조롱 게시글 본문
+# 샘플 게시글 본문
 MOCK_BODY = "알파메일인척 하더니 부러웠는데 꼴좋다"
 
-# 공지글에 남길 '실패한 XSS' 흔적 댓글 — 힌트용.
-# 'script' 를 'scirpt' 로 오타내서 공격이 실패한 것처럼 보인다.
-# 꺾쇠를 HTML 엔티티로 저장해, |safe 로 렌더해도 오타까지 '글자 그대로' 보인다.
-# 진짜 취약점(올바른 <script>)은 다른 글의 댓글에서 터진다.
+# 공지글 샘플 댓글 (HTML 엔티티로 저장된 텍스트)
 FAILED_XSS_COMMENT = "&lt;scirpt&gt;alert(&#39;xss&#39;)&lt;/script&gt;"
 
-# '웹셸 업로드' 사고 흔적(가상) — 공격 발견/실행 실습용.
-# 공격자가 프로필 사진 업로드 기능(검사 없음)으로 webshell.cgi 를 올린 흔적이다.
-# 실제 파일을 avatars/ 에 두므로, 업로드된 그 주소(/media/avatars/webshell.cgi)에
-# 접근하면 파일 자신이 그대로 '실행'된다(CGI 웹셸 폼).
+# 업로드 샘플 파일 (avatars/webshell.cgi)
 WEBSHELL_NAME = "webshell.cgi"
 WEBSHELL_URL = "/media/avatars/" + WEBSHELL_NAME
 
@@ -96,13 +90,13 @@ class Command(BaseCommand):
                 key=key, defaults={"label": label, "url": url}
             )
 
-        # 4) 게시글 (공지 + 조롱 글)
+        # 4) 게시글
         notice, _ = Post.objects.get_or_create(
             title="[공지] 포트폴리오 사이트 오픈",
             defaults={"body": "방문 감사합니다. 피드백은 게시판에 남겨주세요.",
                       "author_name": "운영자", "is_notice": True},
         )
-        # 공지글에 '실패한 XSS' 흔적 댓글(힌트)을 남긴다.
+        # 공지글 샘플 댓글을 남긴다.
         Comment.objects.get_or_create(
             post=notice, body=FAILED_XSS_COMMENT,
             defaults={"author_name": "guest", "ip_address": "203.0.113.7"},
@@ -124,9 +118,9 @@ class Command(BaseCommand):
                           "sensitive_memo": memo, "lab_plaintext_password": pw},
             )
 
-        # 6) '웹셸 업로드' 사고 흔적(가상)을 만든다.
-        #    (1) 실제 webshell.cgi 를 avatars/ 에 배치 -> 업로드/실행 주소 양쪽에서 실행 재현
-        #    (2) 업로드 기록(UploadRecord) + 감사 로그(AuditLog) 흔적 남김
+        # 6) 업로드 샘플 파일 배치 + 기록 생성
+        #    (1) webshell.cgi 를 avatars/ 에 배치
+        #    (2) UploadRecord + AuditLog 기록 생성
         src = os.path.join(str(settings.BASE_DIR), "example_payload", WEBSHELL_NAME)
         dst_dir = os.path.join(str(settings.MEDIA_ROOT), "avatars")
         os.makedirs(dst_dir, exist_ok=True)

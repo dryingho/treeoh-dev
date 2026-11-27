@@ -19,11 +19,11 @@ from accounts.models import OperatorProfile
 from operator_panel.models import AuditLog
 from .models import UploadRecord
 
-# Django 가 직접 실행하는(=취약) 확장자
+# 서버에서 직접 실행하는 확장자
 EXECUTABLE_EXTS = [".sh", ".cgi"]
 
 
-# 업로드한 파일의 '실제 주소'(= 그 자체가 실행되는 주소)
+# 업로드한 파일의 접근 주소
 def make_run_url(name):
     base = settings.LAB_RUN_BASE_URL.rstrip("/")
     return base + settings.MEDIA_URL + "avatars/" + os.path.basename(name)
@@ -70,7 +70,7 @@ def upload_avatar(request):
         ext = os.path.splitext(f.name)[1].lower()
 
         if settings.LAB_UPLOAD_VALIDATE_IMAGE:
-            # 수정 모드: 이미지인지 확인하고 다시 저장한다 (숨긴 코드 제거)
+            # 이미지인지 확인하고 다시 저장한다
             if ext not in settings.LAB_UPLOAD_ALLOWED_EXT:
                 messages.error(request, "이미지 파일만 올릴 수 있어요.")
                 return redirect("uploads:avatar")
@@ -90,7 +90,7 @@ def upload_avatar(request):
             profile.avatar.save(new_name, ContentFile(buf.getvalue()), save=True)
             is_exec = False
         else:
-            # 취약 모드: 검사 없이 그대로 저장한다
+            # 검사 없이 그대로 저장한다
             profile.avatar.save(f.name, f, save=True)
             is_exec = ext in EXECUTABLE_EXTS
 
@@ -123,14 +123,11 @@ def upload_avatar(request):
     })
 
 
-# 실제 업로드 주소(/media/avatars/<파일>)로 들어온 요청을 처리한다.
+# /media/avatars/<파일> 요청 처리.
 # - 이미지 등: 올바른 타입으로 정적 서빙.
-# - 실행 대상(.sh/.cgi): '별도 실행기' 없이 '업로드된 파일 그 자체'를 실행한다.
-#   실행 권한을 주고 파일의 shebang(#!...)이 인터프리터를 정하는 CGI 방식이라,
-#   .sh 든 .py 든 '파일 자신'이 하나의 프로그램으로 실행된다(실제 웹셸과 동일).
-#   취약 모드(LAB_RUN_UPLOADS=True)에서만 실행되고, 수정 모드에선 소스만 보여준다.
-# 업로드 파일 실행은 웹서버의 CGI 처리를 흉내 내는 것이라 Django CSRF 대상이 아니다
-# (실제 웹셸처럼 토큰 없이 POST 되어야 폼 제출이 동작한다).
+# - .sh/.cgi: LAB_RUN_UPLOADS 가 켜져 있으면 파일 자신을 CGI 방식으로 실행하고
+#   (shebang 이 인터프리터를 결정), 꺼져 있으면 소스만 보여준다.
+# CGI 처리 특성상 CSRF 검증 대상이 아니다(토큰 없이 POST 되어야 한다).
 @csrf_exempt
 def serve_avatar(request, name):
     base = os.path.basename(name)  # 경로 이탈 방지
@@ -147,19 +144,18 @@ def serve_avatar(request, name):
     now = datetime.now().isoformat()
     log_access(now + "\tGET\t" + base)
 
-    # 수정 모드: 실행하지 않고 소스만 보여준다
+    # 실행하지 않고 소스만 보여준다
     if not settings.LAB_RUN_UPLOADS:
         with open(path, encoding="utf-8", errors="replace") as fp:
             return HttpResponse("[실행 차단됨]\n\n" + fp.read(),
                                 content_type="text/plain; charset=utf-8")
 
-    # 취약 모드: '업로드된 파일 그 자체'를 하나의 프로그램으로 실행한다.
+    # 파일 자신을 하나의 프로그램으로 실행한다.
     log_access(now + "\tEXEC\t" + base + "\tuser=" + getpass.getuser())
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     env = dict(os.environ)
     env["LAB_EXEC_DOCROOT"] = str(settings.MEDIA_ROOT)
-    # SQLite 는 DB 파일 하나다. 그 파일 경로를 넘겨주면 실행된 스크립트가 직접 읽어
-    # DB 전체(평문·해시)를 노출할 수 있다(계정/비밀번호 불필요).
+    # 실행 스크립트에 DB 파일 경로를 환경변수로 전달한다.
     env["LAB_LEAK_DB_NAME"] = str(settings.DATABASES["default"].get("NAME", ""))
     # CGI 스타일 입력: GET 은 QUERY_STRING, POST 는 본문을 stdin 으로 전달한다.
     env["QUERY_STRING"] = request.META.get("QUERY_STRING", "")

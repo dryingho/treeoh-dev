@@ -19,7 +19,7 @@ class Command(BaseCommand):
         parser.add_argument("--seed", action="store_true", help="지운 뒤 다시 seed")
 
     def handle(self, *args, **options):
-        # 1) 공격/실습 흔적 데이터 지우기 (운영자 프로필·사이트 링크는 보존)
+        # 1) 데이터 삭제 (운영자 프로필·사이트 링크는 보존)
         Comment.objects.all().delete()
         Post.objects.all().delete()
         Project.objects.all().delete()
