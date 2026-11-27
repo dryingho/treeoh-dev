@@ -1,5 +1,52 @@
 # portfolio-incident-lab
 
+## 채점용 빠른 시작 (제출 안내)
+
+| 항목 | 값 |
+|---|---|
+| Python | **3.14** (최소 3.12) |
+| Django | **5.2.19** (`requirements.txt` 참조) |
+| DB | 장고 내장 **SQLite** (`db.sqlite3` 포함 — migrate·seed·관리자 계정 반영됨) |
+
+**실행 방법 (PyCharm 터미널, 프로젝트 루트에서)**
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # (mac/linux: source .venv/bin/activate)
+pip install -r requirements.txt
+python manage.py runserver      # http://127.0.0.1:8000/
+```
+
+> 기본 설정은 `config.settings.base`(안전 모드)이며 `DEBUG=True` 입니다. 별도 설정·환경변수 없이
+> `runserver` 로 바로 실행됩니다. 경로는 모두 `BASE_DIR` 기준(절대경로 없음)입니다.
+
+**계정**
+
+| 구분 | 아이디 | 비밀번호 | 접속 경로 |
+|---|---|---|---|
+| 관리자(Superuser) | `admin` | `admin1234` | `/admin/` |
+| 운영자(스태프) | `operator` | `operator123!` | `/operator/` |
+
+**주요 기능과 테스트 URL**
+
+| 기능 | URL |
+|---|---|
+| 포트폴리오 홈 | `/` |
+| 소개 | `/about/` |
+| 블로그 목록 | `/board/` |
+| 게시글 상세(+댓글) | `/board/1/` |
+| 운영자 로그인 | `/operator/login/` (operator / operator123!) |
+| 운영자 대시보드(프로필·링크·대표 프로젝트 수정, 감사 로그) | `/operator/` |
+| 프로필 사진 업로드(로그인 필요) | `/uploads/avatar/` |
+| Django 관리자 | `/admin/` (admin / admin1234) |
+| robots.txt | `/robots.txt` |
+
+> 본 프로젝트는 **시큐어 코딩 실습**으로, 위 기능 위에 저장형 XSS → 운영자 세션 탈취 →
+> 프로필 사진 업로드 실행(RCE) → `db.sqlite3` 유출, 과거 Git 커밋의 `SECRET_KEY` 노출 →
+> 세션 위조 흐름을 재현합니다. 취약/수정 모드 전환과 공격·조사 절차는 아래 본문과 `docs/` 를 참고하세요.
+
+---
+
 로컬 VM 전용 **교육용 보안 실습 환경**. 한국어 포트폴리오 사이트에서 일어나는 사고
 (댓글 저장형 XSS → 운영자 권한 악용 → 프로필 사진 업로드 → 서버 측 파일 실행 →
 DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 SECRET_KEY 노출 → 운영자 세션 위조)를 **실제 동작과 증거**로
@@ -19,10 +66,10 @@ DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 SECRET_KEY 노출 → 
 
 | 항목 | 버전 | 비고 |
 |---|---|---|
-| Python | **3.12** (권장) | Django 5.2 LTS 는 3.10–3.13 지원 |
-| Django | **5.2.7 (LTS)** | `requirements.txt` 고정 |
+| Python | **3.14** (권장, 최소 3.12) | Django 5.2 LTS 지원 범위 |
+| Django | **5.2.19 (LTS)** | `requirements.txt` 참조 |
 | DB | 장고 내장 **SQLite**(`db.sqlite3`) | 별도 DB 서버/계정 없음, 파일 하나 |
-| 실행 서비스 | 순수 Python 3.12 | **PHP·Docker 미사용** |
+| 실행 서비스 | 순수 Python | **PHP·Docker 미사용** |
 
 > 참고: DB 는 장고 내장 SQLite 라 별도 설치가 필요 없고 `migrate` 시 `db.sqlite3` 가
 > 생성됩니다(런타임 파일이라 저장소에 커밋하지 않음 — `.gitignore`). **VM 데모 기준은 Python 3.12** 입니다.

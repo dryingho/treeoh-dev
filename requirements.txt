@@ -1,10 +1,6 @@
-# portfolio-incident-lab - Python 의존성
-# 대상: Python 3.12, Django 5.2 LTS (Python 3.10-3.13 호환)
-# 주의: 본 저장소의 로컬 개발 호스트는 Python 3.14일 수 있으나,
-#       VM 데모 기준은 Python 3.12 입니다. (README 호환성 표 참고)
-
-# 최소 의존성만 둔다(실습은 개발 서버 runserver 로 구동).
-Django==5.2.7
-# DB 는 장고 내장 SQLite(파이썬 표준 라이브러리)라 별도 DB 드라이버가 필요 없다.
-python-dotenv==1.0.1          # .env 로드(manage.py/settings)
-Pillow==11.0.0                # 수정 모드 업로드 이미지 검증·재인코딩
+asgiref==3.13.0
+Django==5.2.19
+pillow==13.0.0
+python-dotenv==1.2.4
+sqlparse==0.6.1
+tzdata==2026.6
