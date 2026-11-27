@@ -83,7 +83,6 @@ class Command(BaseCommand):
         links = [
             ("resume", "이력서/소개 보기", "/about/"),
             ("github", "GitHub", "https://example.test/ohjuseong"),
-            ("contact", "연락하기", "/about/"),
         ]
         for key, label, url in links:
             SiteLink.objects.get_or_create(

@@ -16,21 +16,4 @@
     <p><button class="btn" type="submit">업로드</button></p>
   </form>
 </section>
-
-<section class="card">
-  <h3>내 업로드 기록(파일 저장 단계)</h3>
-  <table>
-    <thead><tr><th>원본</th><th>저장</th><th>실행 후보</th><th>파일 주소(실행됨)</th><th>시각</th></tr></thead>
-    <tbody>
-    {% for r in records %}
-      <tr>
-        <td>{{ r.original_name }}</td><td><code>{{ r.stored_name }}</code></td>
-        <td>{% if r.is_executable_candidate %}<span class="badge danger">예(.sh 등)</span>{% else %}아니오{% endif %}</td>
-        <td class="muted">{{ r.served_url }}</td>
-        <td class="muted">{{ r.uploaded_at|date:"m-d H:i:s" }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
 {% endblock %}
