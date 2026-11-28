@@ -28,8 +28,8 @@ sudo systemctl enable --now portfolio-lab-web.service
 sudo systemctl status portfolio-lab-web
 ```
 
-## 수정 모드
-`.env` 의 `DJANGO_SETTINGS_MODULE=config.settings.fixed` 로 바꾼 뒤 재시작한다.
+## 안전 모드
+`.env` 의 `LAB_MODE=safe` 로 바꾼 뒤(또는 `LAB_MODE` 를 지우고) 재시작한다.
 이러면 업로드 파일 실행(`LAB_RUN_UPLOADS`)도 자동으로 꺼진다.
 
 ## 비(非)root 실행이 중요한 이유

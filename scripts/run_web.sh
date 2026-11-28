@@ -8,10 +8,10 @@ cd "$(dirname "$0")/.."
 # shellcheck disable=SC1091
 source .venv/bin/activate
 
-: "${DJANGO_SETTINGS_MODULE:=config.settings.vulnerable}"
-export DJANGO_SETTINGS_MODULE
+: "${LAB_MODE:=vulnerable}"
+export LAB_MODE
 # 업로드는 프로젝트 내부 공유 디렉터리에 저장(실행 서비스와 공유)
 export LAB_MEDIA_ROOT="$(pwd)/shared/uploads"
 
-echo "[web] settings=${DJANGO_SETTINGS_MODULE}  media=${LAB_MEDIA_ROOT}"
+echo "[web] LAB_MODE=${LAB_MODE}  media=${LAB_MEDIA_ROOT}"
 exec python manage.py runserver 0.0.0.0:8000

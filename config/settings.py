@@ -1,4 +1,6 @@
-# 공통 설정 (기본값은 안전). vulnerable.py / fixed.py 에서 동작을 바꾼다.
+# 설정 단일 파일. 안전/취약 모드는 LAB_MODE 환경변수 하나로 갈린다.
+#   LAB_MODE=safe (기본)  -> python manage.py runserver  => 안전 모드
+#   LAB_MODE=vulnerable   -> python manage.py runserver  => 취약 모드
 import os
 from pathlib import Path
 
@@ -8,8 +10,8 @@ try:
 except Exception:
     pass
 
-# 프로젝트 최상위 폴더
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
+# 프로젝트 최상위 폴더 (이 파일은 config/settings.py 이므로 두 단계 위)
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECRET_KEY: 세션 쿠키·토큰 서명에 사용. 운영 환경에서는 환경변수로 주입한다.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-lab-2019-committed-by-mistake")
@@ -103,18 +105,27 @@ LOGIN_URL = "/operator/login/"
 # 세션 저장 방식: 서명 쿠키 (SECRET_KEY 로 서명)
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 
-# 세션 쿠키 HttpOnly
-SESSION_COOKIE_HTTPONLY = True
+# ===== 실행 모드: 환경변수 LAB_MODE 하나로 안전/취약을 가른다 =====
+#   safe(기본): XSS 방지 · 쿠키 HttpOnly · 업로드 이미지 검사 · 업로드 실행 차단
+#   vulnerable: 위 네 가지를 모두 취약하게 켠다
+_mode = os.environ.get("LAB_MODE", "safe").strip().lower()
+_VULNERABLE = _mode in ("vulnerable", "vuln", "unsafe", "on", "1")
+LAB_MODE = "vulnerable" if _VULNERABLE else "safe"
 
-# ===== 기능 플래그 (기본값은 안전) =====
-LAB_MODE = "base"
-LAB_COMMENTS_RENDER_SAFE = False          # True 면 댓글 원문 그대로 출력
-LAB_UPLOAD_VALIDATE_IMAGE = True          # True 면 이미지 검사/재저장
-LAB_UPLOAD_ALLOWED_EXT = [".png", ".jpg", ".jpeg", ".gif"]
+# 세션 쿠키 HttpOnly: 안전=True / 취약=False(=document.cookie 로 세션 탈취 가능)
+SESSION_COOKIE_HTTPONLY = not _VULNERABLE
+
+# 댓글 출력: 안전=이스케이프 / 취약=원문 그대로(=저장형 XSS)
+LAB_COMMENTS_RENDER_SAFE = _VULNERABLE
+
+# 업로드 검사: 안전=이미지 검사·재저장 / 취약=검사 없음
+LAB_UPLOAD_VALIDATE_IMAGE = not _VULNERABLE
+LAB_UPLOAD_ALLOWED_EXT = [] if _VULNERABLE else [".png", ".jpg", ".jpeg", ".gif"]
+
+# 업로드 파일 실행: 안전=차단(소스만 표시) / 취약=파일 자신을 실행(RCE)
+LAB_RUN_UPLOADS = _VULNERABLE
 
 # 업로드 파일 주소를 만들 때 쓰는 베이스 (보통 Django 주소와 동일)
 LAB_RUN_BASE_URL = os.environ.get("LAB_RUN_BASE_URL", "http://localhost:8000")
-# True 면 /media/avatars/<파일> 접속 시 파일 자신을 실행한다
-LAB_RUN_UPLOADS = False
 
 LAB_WARNING = "⚠️ 교육용으로 일부러 취약하게 만든 환경입니다. 실제 서비스/인물과 무관."

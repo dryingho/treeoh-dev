@@ -32,7 +32,7 @@ def main():
                     help="유출된 SECRET_KEY (기본: Git 에 노출된 값)")
     ap.add_argument("--username", default="operator")
     ap.add_argument("--settings", default=os.environ.get("DJANGO_SETTINGS_MODULE",
-                                                         "config.settings.vulnerable"))
+                                                         "config.settings"))
     ap.add_argument("--url", default="", help="주면 그 서버 /operator/ 에 위조 쿠키로 접근 검증")
     ap.add_argument("--evidence-dir",
                     default=os.environ.get("LAB_MEDIA_ROOT",

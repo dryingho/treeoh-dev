@@ -1,11 +1,11 @@
-# 취약점별 소스코드 차이 · 방어 방법 (취약모드 vs 수정모드)
+# 취약점별 소스코드 차이 · 방어 방법 (취약모드 vs 안전모드)
 
-> 같은 코드베이스를 `DJANGO_SETTINGS_MODULE` 하나로 **취약(vulnerable)** / **수정(fixed)** 전환한다.
+> 같은 코드베이스를 환경변수 `LAB_MODE` 하나로 **취약(vulnerable)** / **안전(safe)** 전환한다.
 > 각 취약점의 **동작을 가르는 실제 소스 지점**과 **방어 원리**를 정리한다.
 >
-> - 취약: `config.settings.vulnerable`
-> - 수정: `config.settings.fixed`
-> - 기본값(안전): `config.settings.base` — 두 파일 모두 `from .base import *` 후 필요한 스위치만 덮어쓴다.
+> - 취약: `LAB_MODE=vulnerable`
+> - 안전(기본): `LAB_MODE=safe` (또는 미설정)
+> - 설정은 `config/settings.py` 한 파일에서 `LAB_MODE` 값에 따라 `LAB_*` 스위치가 갈린다.
 
 ---
 
@@ -222,7 +222,7 @@ class DemoCustomer(models.Model):
 
 ## 6. Git 과거 커밋의 SECRET_KEY 노출 → 세션 위조
 
-**위치**: `scripts/create_lab_git_history.sh`, `scripts/secret_key_demo.py`, `config/settings/base.py`
+**위치**: `scripts/create_lab_git_history.sh`, `scripts/secret_key_demo.py`, `config/settings.py`
 **원인**: 앱의 `SECRET_KEY` 를 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도 **과거 커밋에 값이 그대로 남는다**.
 이 랩은 세션을 **서명 쿠키**(`signed_cookies`)로 저장하므로, 유출된 `SECRET_KEY` 로 **운영자 세션 쿠키를 위조**할 수 있다(로그인 불필요).
 
@@ -235,7 +235,7 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 ```
 
 ```python
-# config/settings/base.py — 세션이 '서명 쿠키'라서 SECRET_KEY 가 위조의 레버가 된다
+# config/settings.py — 세션이 '서명 쿠키'라서 SECRET_KEY 가 위조의 레버가 된다
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 #   (DB 세션이었다면 SECRET_KEY 만으로는 세션을 위조할 수 없다.)
 ```
@@ -267,13 +267,13 @@ s.save()                                         # → 위조된 sessionid 쿠�
 
 ## 7. DB 파일 노출 — SQLite 는 파일 하나 (유출 범위)
 
-**위치**: `config/settings/base.py`(`DATABASES`), `scripts/leak_demo.py`, `example_payload/webshell.cgi`
+**위치**: `config/settings.py`(`DATABASES`), `scripts/leak_demo.py`, `example_payload/webshell.cgi`
 **원인/성격**: 장고 내장 **SQLite 는 DB 서버/계정/권한(GRANT)이 없고 `db.sqlite3` 파일 하나**다.
 따라서 유출 범위는 "계정 권한"이 아니라 **파일 접근 가능 여부**로 결정된다 —
 **파일을 읽을 수 있으면 DB 전체가 그대로 노출**된다.
 
 ```python
-# config/settings/base.py — DB 는 파일 하나(db.sqlite3). 계정/권한 경계가 없다.
+# config/settings.py — DB 는 파일 하나(db.sqlite3). 계정/권한 경계가 없다.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
@@ -320,9 +320,9 @@ conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True)   # 권한 경계 
 ## 부록 B. 모드 전환 방법
 
 ```bash
-# .env 에서 전환 후 웹 재기동
-#   취약: DJANGO_SETTINGS_MODULE=config.settings.vulnerable
-#   수정: DJANGO_SETTINGS_MODULE=config.settings.fixed   (업로드 실행도 자동 OFF)
+# .env 의 LAB_MODE 를 바꾼 뒤 웹 재기동
+#   취약: LAB_MODE=vulnerable
+#   안전: LAB_MODE=safe   (업로드 실행·XSS·세션 탈취 모두 OFF)
 bash scripts/run_web.sh
 ```
 
@@ -330,9 +330,9 @@ bash scripts/run_web.sh
 > `psql`/`GRANT`/`ALTER ROLE` 같은 권한·교체 단계가 없다. DB 유출 방어는
 > §7 처럼 **파일 접근 차단(RCE 차단·OS 권한)과 해시·암호화**로 한다.
 
-## 부록 C. 수정 모드에서 어디서 막히나 (반복 시연)
+## 부록 C. 안전 모드에서 어디서 막히나 (반복 시연)
 
-> `DJANGO_SETTINGS_MODULE=config.settings.fixed` 로 같은 시연을 반복하면 각 공격 단계가
+> `LAB_MODE=safe` 로 같은 시연을 반복하면 각 공격 단계가
 > 어디서 차단되는지 확인된다(업로드 실행도 자동 OFF).
 
 | 공격 단계 | 완화책 | 어디서 차단 | 설정/코드 |

@@ -17,8 +17,9 @@ pip install -r requirements.txt
 python manage.py runserver      # http://127.0.0.1:8000/
 ```
 
-> 기본 설정은 `config.settings.base`(안전 모드)이며 `DEBUG=True` 입니다. 별도 설정·환경변수 없이
-> `runserver` 로 바로 실행됩니다. 경로는 모두 `BASE_DIR` 기준(절대경로 없음)입니다.
+> 기본은 **안전 모드**(`LAB_MODE=safe`)이며 `DEBUG=True` 입니다. 별도 설정·환경변수 없이
+> `runserver` 로 바로 실행됩니다. 취약 모드로 띄우려면 `LAB_MODE=vulnerable python manage.py runserver`.
+> 경로는 모두 `BASE_DIR` 기준(절대경로 없음)입니다.
 
 **계정**
 
@@ -129,7 +130,7 @@ sudo apt install -y python3.12 python3.12-venv git
 
 # 1) 환경 변수
 cp .env.example .env            # 값은 전부 실습용 가짜. 필요 시 비밀번호만 변경
-#   DJANGO_SETTINGS_MODULE=config.settings.vulnerable
+#   취약 모드로 띄우려면 .env 에 LAB_MODE=vulnerable (안전 모드는 safe 또는 생략)
 
 # 2) 설치 (venv/의존성/마이그레이션/seed 를 한 번에. migrate 시 db.sqlite3 생성)
 bash scripts/setup_vm.sh
@@ -158,13 +159,13 @@ python manage.py reset_lab --seed
 
 > 상시 서비스로 올리려면 `deploy/systemd/` 의 유닛과 안내를 참고.
 
-### 수정 모드로 재검증
+### 안전 모드로 재검증
 
 ```bash
-# .env 수정: DJANGO_SETTINGS_MODULE=config.settings.fixed
-# -> 이러면 업로드 파일 실행(LAB_RUN_UPLOADS)이 꺼져서 실행 대신 소스만 보인다
+# LAB_MODE=safe (또는 LAB_MODE 를 지워 기본값 safe 로)
+# -> 업로드 실행(LAB_RUN_UPLOADS)·저장형 XSS·세션 탈취가 모두 차단된다
 #    (= db.sqlite3 를 읽는 RCE 경로가 막힌다)
-bash scripts/run_web.sh
+LAB_MODE=safe bash scripts/run_web.sh
 
 # Git 노출 대응(교체/rotate): .env 의 DJANGO_SECRET_KEY 를 새 값으로 바꾸고 재기동한다.
 #   → 과거 키로 위조한 운영자 세션 쿠키가 무효가 된다(secret_key_demo.py 가 로그인 페이지로 튕김).

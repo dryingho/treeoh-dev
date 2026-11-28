@@ -35,13 +35,12 @@
 | `demo_records` | 가상 고객 데이터 | 평문 저장/유출 범위 |
 | `lab` | seed/reset/status, 모의 수집기 | 초기화·증거·상태 |
 
-## 3. 설정 분리 (취약은 명시적 opt-in)
+## 3. 설정 (단일 파일 + LAB_MODE)
 
-- `config/settings/base.py` — 공통. **안전한 기본값**. 단독 실행 가능.
-- `config/settings/vulnerable.py` — 취약. `DJANGO_SETTINGS_MODULE` 로 **명시 선택해야** 활성화.
-- `config/settings/fixed.py` — 수정 완화책 적용.
+- `config/settings.py` — 단일 설정 파일. **기본값은 안전(safe)**, 단독 실행 가능.
+- 환경변수 `LAB_MODE=vulnerable` 로 취약 모드를 **명시적으로** 켠다(설정 안 하면 safe).
 
-런타임 분기는 `LAB_*` 플래그로 이뤄진다(`python manage.py lab_status` 로 현재 값 확인).
+런타임 분기는 `LAB_MODE` 값에 따라 `LAB_*` 플래그로 이뤄진다(`python manage.py lab_status` 로 현재 값 확인).
 
 ## 4. 공격 전제 조건 · 모의 처리 (핵심)
 

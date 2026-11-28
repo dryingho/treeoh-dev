@@ -1,11 +1,8 @@
 #!/usr/bin/env python
 """Django 관리 유틸리티.
 
-기본 설정은 config.settings.base (안전) 이다.
-취약 실습을 하려면 환경변수로 명시 선택한다:
-    DJANGO_SETTINGS_MODULE=config.settings.vulnerable
-수정 모드:
-    DJANGO_SETTINGS_MODULE=config.settings.fixed
+기본은 안전 모드다. 취약 모드로 띄우려면 환경변수 LAB_MODE 를 쓴다:
+    LAB_MODE=vulnerable python manage.py runserver
 """
 import os
 import sys
@@ -18,7 +15,7 @@ except Exception:  # dotenv 미설치 시에도 동작
 
 
 def main():
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.base")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
