@@ -153,14 +153,21 @@ def serve_avatar(request, name):
     # 파일 자신을 하나의 프로그램으로 실행한다.
     log_access(now + "\tEXEC\t" + base + "\tuser=" + getpass.getuser())
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    env = dict(os.environ)
-    env["LAB_EXEC_DOCROOT"] = str(settings.MEDIA_ROOT)
-    # 실행 스크립트에 DB 파일 경로를 환경변수로 전달한다.
-    env["LAB_LEAK_DB_NAME"] = str(settings.DATABASES["default"].get("NAME", ""))
-    # CGI 스타일 입력: GET 은 QUERY_STRING, POST 는 본문을 stdin 으로 전달한다.
-    env["QUERY_STRING"] = request.META.get("QUERY_STRING", "")
-    env["REQUEST_METHOD"] = request.method
-    env["CONTENT_TYPE"] = request.META.get("CONTENT_TYPE", "")
+    # 업로드 실행물(웹셸 포함)에 넘길 환경변수는 '최소 화이트리스트'로만 구성한다.
+    # os.environ 전체를 넘기면 .env 에서 적재된 비밀(DJANGO_SECRET_KEY 등)이
+    # 웹셸의 `env`/`printenv` 로 그대로 새어나가므로, 실행에 꼭 필요한 값만 전달한다.
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", "/tmp"),
+        "LANG": os.environ.get("LANG", "C.UTF-8"),
+        "LAB_EXEC_DOCROOT": str(settings.MEDIA_ROOT),
+        # 실행 스크립트에 DB 파일 경로를 환경변수로 전달한다(의도된 유출 경로).
+        "LAB_LEAK_DB_NAME": str(settings.DATABASES["default"].get("NAME", "")),
+        # CGI 스타일 입력: GET 은 QUERY_STRING, POST 는 본문을 stdin 으로 전달한다.
+        "QUERY_STRING": request.META.get("QUERY_STRING", ""),
+        "REQUEST_METHOD": request.method,
+        "CONTENT_TYPE": request.META.get("CONTENT_TYPE", ""),
+    }
     body_in = request.body or b""
     env["CONTENT_LENGTH"] = str(len(body_in))
     try:

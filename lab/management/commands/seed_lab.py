@@ -20,7 +20,7 @@ OPERATOR_PW = "operator123!"
 
 # 가상 고객: (이름, 이메일, 연락처, 메모, 평문 비밀번호)
 CUSTOMERS = [
-    ("김민준", "minjun.kim@example.test", "010-0000-0001", "VIP 등급(가상).", "pw-min-2019!"),
+    ("김민준", "minjun.kim@example.test", "010-0000-0001", "VIP 등급(가상).", "flag{4lph4_m4l3_0h_ju$ung}"),
     ("이서연", "seoyeon.lee@example.test", "010-0000-0002", "뉴스레터 거부(가상).", "seoyeon#pw"),
     ("박도윤", "doyun.park@example.test", "010-0000-0003", "결제 보류(가상).", "doyun-1234"),
     ("최지우", "jiwoo.choi@example.test", "010-0000-0004", "내부 시연용 메모(가상).", "jiwoo!secret"),
