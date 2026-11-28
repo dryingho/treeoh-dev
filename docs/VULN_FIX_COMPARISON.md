@@ -191,19 +191,28 @@ result = subprocess.run([path], capture_output=True, # ["bash", path] 아님!
 
 ---
 
-## 5. 민감정보 평문 저장 · 접근 통제
+## 5. 민감정보 저장 — 해시 vs 복호 가능 암호화 · 접근 통제
 
-**위치**: `demo_records/models.py`
-**원인**: 복원이 필요 없는 비밀번호를 **평문 저장**(안티패턴). 이 데이터는 **전용 웹 페이지로
-노출하지 않는다** — 유출은 오직 **DB 파일(`db.sqlite3`) 읽기(RCE, §7)** 로만 재현된다.
-(즉 "운영자 세션만 얻으면 화면에서 다 본다"는 지름길을 두지 않고, 데이터 노출을 RCE 경로로 일원화.)
+**위치**: `demo_records/models.py`, `demo_records/fields.py`
+**원인/성격**: 민감 데이터는 **전용 웹 페이지로 노출하지 않는다** — 유출은 오직 **DB 파일
+(`db.sqlite3`) 읽기(RCE, §7)** 로만 재현된다. 이 랩은 복원이 필요한 민감 필드(연락 메모·
+실습 비밀번호)를 **Fernet 로 암호화**해 저장한다. 그래서 DB 파일을 털어도 그 필드는
+**암호문**이다 — 다만 **암호화의 안전성은 키 관리에 달려 있다**(키가 Git 에 함께 유출되면
+전부 복호화됨 → §6).
 
 ```python
-# demo_records/models.py — 데이터는 DB 에만 존재(전용 조회 화면 없음)
+# demo_records/fields.py — 저장 시 암호화, 조회 시 복호화하는 TextField
+class EncryptedTextField(models.TextField):
+    def get_prep_value(self, value):   # 저장: 평문 → Fernet 암호문
+        return _fernet().encrypt(value.encode()).decode()
+    def from_db_value(self, value, *a):  # 조회: 암호문 → 평문(키가 있을 때)
+        return _fernet().decrypt(value.encode()).decode()
+
+# demo_records/models.py — 민감 필드는 DB 에 '암호문'으로 저장된다
 class DemoCustomer(models.Model):
     ...
-    # 평문 비밀번호: '평문 저장이 왜 위험한지' 보여주는 용도
-    lab_plaintext_password = models.CharField(max_length=120, blank=True, default="")
+    sensitive_memo = EncryptedTextField(blank=True, default="")
+    lab_plaintext_password = EncryptedTextField(blank=True, default="")
 ```
 
 **해시 vs 복호 가능 암호화 (핵심 구분)**
@@ -211,57 +220,57 @@ class DemoCustomer(models.Model):
 | 데이터 | 저장 방식 | 이유 |
 |---|---|---|
 | 로그인 비밀번호(`auth_user`) | **단방향 해시(PBKDF2)** | 원문 복원 **불필요**(검증은 재해싱 비교) → 유출돼도 즉시 평문화 안 됨 |
-| 이름·연락처·메모 등 PII | **접근통제 + (필요시) 복호 가능 암호화 + 감사** | 서비스가 **원문을 다시 보여줘야** 함 → 해시로 대체 불가 |
+| 이름·연락처·메모 등 PII | **접근통제 + 복호 가능 암호화 + 감사** | 서비스가 **원문을 다시 보여줘야** 함 → 해시로 대체 불가 |
 
 **방어 방법**
-- 비밀번호는 **해시(+salt, 느린 KDF)**. 평문/가역 저장 금지. `lab_plaintext_password` 는 **안티패턴 예시**이며 실제라면 제거 대상.
-- 복원이 필요한 PII 는 **최소 수집 + 암호화 저장 + 접근 통제 + 감사 로그**.
+- 비밀번호(복원 불필요)는 **해시(+salt, 느린 KDF)**. 평문/가역 저장 금지.
+- 복원이 필요한 PII 는 **최소 수집 + 암호화 저장 + 접근 통제 + 감사 로그**. 단, **암호화 키는
+  코드/저장소와 분리**해 관리해야 한다 — 키를 함께 커밋하면 암호화가 무의미(§6).
 - **최소 노출**: 민감 데이터에 전용 조회 화면을 두지 않는다. 꼭 필요하면 **역할 기반 인가 + 감사 로그 + 최소 필드**로 과다 조회를 막는다.
 
 ---
 
-## 6. Git 과거 커밋의 SECRET_KEY 노출 → 세션 위조
+## 6. Git 과거 커밋의 DB 암호화 키 노출 → 민감 데이터 복호화
 
-**위치**: `scripts/create_lab_git_history.sh`, `scripts/secret_key_demo.py`, `config/settings.py`
-**원인**: 앱의 `SECRET_KEY` 를 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도 **과거 커밋에 값이 그대로 남는다**.
-이 랩은 세션을 **서명 쿠키**(`signed_cookies`)로 저장하므로, 유출된 `SECRET_KEY` 로 **운영자 세션 쿠키를 위조**할 수 있다(로그인 불필요).
+**위치**: `scripts/create_lab_git_history.sh`, `scripts/db_key_demo.py`, `config/settings.py`
+**원인**: DB 민감 필드 암호화 키 `LAB_DB_ENC_KEY` 를 **소스에 하드코딩**해 커밋. 이후 env 로 옮겨도
+**과거 커밋에 값이 그대로 남는다**. §5 처럼 민감 필드를 암호화해도, 그 **키가 함께 유출되면**
+`db.sqlite3` 의 암호문을 **전부 복호화**할 수 있다(= 암호화가 무의미해진다).
 
 ```python
 # 1차 커밋(2019): 하드코딩 — 과거 커밋에 영구히 남는 값
-SECRET_KEY = "django-insecure-lab-2019-committed-by-mistake"   # TODO: 환경 변수로 이동 필요
+LAB_DB_ENC_KEY = "Sz1G86BggdW3YmVTFAMnYpQPKq0Ekl1ivn-QjMhJ_SA="   # TODO: 환경 변수로 이동 필요
 
 # 2차 커밋(2021): 작업 트리에서는 제거 → 하지만 git log -p 로 과거 값 복구 가능
-SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+LAB_DB_ENC_KEY = os.environ["LAB_DB_ENC_KEY"]
 ```
 
 ```python
-# config/settings.py — 세션이 '서명 쿠키'라서 SECRET_KEY 가 위조의 레버가 된다
-SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
-#   (DB 세션이었다면 SECRET_KEY 만으로는 세션을 위조할 수 없다.)
+# config/settings.py — 이 키로 DemoCustomer 의 민감 필드가 암·복호화된다
+LAB_DB_ENC_KEY = os.environ.get("LAB_DB_ENC_KEY", "<기본값=과거 커밋에 노출된 값>")
 ```
 
 ```python
-# scripts/secret_key_demo.py — 유출 키로 서명해 '운영자 인증 세션 쿠키'를 만든다
-settings.SECRET_KEY = leaked_key                 # 유출된 키로 서명
-s = signed_cookies.SessionStore()
-s[SESSION_KEY] = str(operator.pk)
-s[HASH_SESSION_KEY] = operator.get_session_auth_hash()   # 비밀번호 해시 + SECRET_KEY
-s.save()                                         # → 위조된 sessionid 쿠키
+# scripts/db_key_demo.py — DB 파일을 직접 읽어 '암호문'을 보인 뒤, 유출 키로 복호화한다
+cur.execute("SELECT name, sensitive_memo, lab_plaintext_password FROM demo_records_democustomer")
+for name, memo_c, pw_c in cur.fetchall():     # memo_c/pw_c = 'gAAAA...' 암호문
+    memo = Fernet(leaked_key).decrypt(memo_c.encode()).decode()   # 유출 키로 복호화
+    pw   = Fernet(leaked_key).decrypt(pw_c.encode()).decode()     # → 평문 복원
 ```
 
-| 대응 | 과거 노출 값의 유효성 | 위조 쿠키 |
+| 대응 | 과거 노출 값의 유효성 | 암호문 복호화 |
 |---|---|---|
-| 파일에서만 삭제 | 여전히 **유효**(과거 커밋에 영구 잔존) | **수락됨**(로그인 없이 운영자) |
-| **SECRET_KEY 교체(rotate)** | 과거 값 **무효화** | **거부됨**(로그인 페이지로) |
+| 파일에서만 삭제 | 여전히 **유효**(과거 커밋에 영구 잔존) | **복호화됨**(평문 복원) |
+| **키 교체(rotate) + 재암호화** | 과거 값 **무효화** | **실패**(과거 키로 더는 못 품) |
 
 > 핵심은 "파일에서 지웠다 = 안전"이 **아니라는** 점이다. 노출된 비밀은 **값 자체를 교체**해야
-> 무효화된다. `DJANGO_SECRET_KEY` 를 재발급하고 재기동하면, 과거 키로 서명·위조한 쿠키는
-> 전부 무효가 된다(기존 로그인 세션도 함께 무효 — 재로그인 필요).
+> 무효화된다. `LAB_DB_ENC_KEY` 를 재발급하고 **기존 데이터를 새 키로 재암호화**하면, 과거 키로는
+> 더 이상 복호화되지 않는다.
 
 **방어 방법**
 - 비밀은 **처음부터 커밋 금지**: `.env`/시크릿 매니저 + `.gitignore` + **사전 차단 훅/스캐너**(git-secrets, gitleaks).
 - 이미 노출됐다면 **반드시 교체(rotate)** 후, 필요시 히스토리 제거(filter-repo/BFG).
-- `SECRET_KEY` 는 세션·토큰 서명의 뿌리다 — 노출 시 **세션/토큰 전면 무효화(키 재발급)** 가 핵심.
+- **암호화 키는 데이터와 분리**해 관리한다 — 키가 코드/저장소/백업에 함께 있으면 암호화의 의미가 사라진다.
 
 ---
 
@@ -285,7 +294,7 @@ DATABASES = {
 ```python
 # leak_demo.py / webshell.cgi 폼 — 계정·비밀번호 없이 파일만 읽으면 전부 열린다
 conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True)   # 권한 경계 없음
-#   demo_records_democustomer : 가상 고객 + '평문 비밀번호'
+#   demo_records_democustomer : 가상 고객 (민감 필드는 '암호문' — 복호화엔 키 필요 §6)
 #   auth_user                 : 로그인 '해시(PBKDF2)'  ← 함께 노출
 ```
 
@@ -341,14 +350,14 @@ bash scripts/run_web.sh
 | 세션 탈취 | 세션 쿠키 HttpOnly | `document.cookie` 접근 불가 | `SESSION_COOKIE_HTTPONLY=True` |
 | 업로드 | 이미지 검증 + 재인코딩 | **저장** 전 거부/정화 | `LAB_UPLOAD_VALIDATE_IMAGE=True` |
 | 서버 실행 | 업로드 파일 실행 차단 | Django 가 실행 거부(소스만) | `LAB_RUN_UPLOADS=False` |
-| Git SECRET_KEY → 세션 위조 | **키 교체(rotate)** | 위조 쿠키 거부(로그인 요구) | `DJANGO_SECRET_KEY` 재발급 후 재기동 |
+| Git DB 암호화 키 → 복호화 | **키 교체(rotate)+재암호화** | 과거 키로 복호화 실패 | `LAB_DB_ENC_KEY` 재발급 후 데이터 재암호화 |
 | DB 파일 노출 | 파일 접근 차단 + 해시·암호화 | RCE/파일 읽기 차단, 평문 제거 | `LAB_RUN_UPLOADS=False` + 파일 OS 권한 |
 
 1. **댓글 XSS**: 같은 payload 를 등록해도 출력이 이스케이프/정화되어 `<script>` 가 **텍스트로** 표시된다. → 출력 단계에서 차단.
 2. **세션 탈취(B)**: `document.cookie` 에 `sessionid` 가 없어 공격자 수집 서버로 세션이 넘어가지 않는다.
 3. **업로드**: `webshell.cgi` 는 확장자 화이트리스트에서 거부되고, 이미지라도 Pillow 재인코딩으로 숨은 바이트가 제거된다. → 저장 단계에서 차단.
 4. **서버 실행**: `LAB_RUN_UPLOADS=False` 면 `/media/avatars/` 가 실행하지 않고 **평문 소스**만 반환한다(웹셸 폼이 안 뜸). `exec_access.log` 에 `EXEC` 라인이 안 남는다(= `db.sqlite3` 를 읽는 RCE 경로도 함께 차단).
-5. **Git SECRET_KEY → 세션 위조**: `DJANGO_SECRET_KEY` 를 교체(rotate)하고 재기동하면, 과거 키로 위조한 쿠키를 보내도 `/operator/` 가 **로그인 페이지로 리다이렉트**된다(= 위조 무효화).
+5. **Git DB 암호화 키 → 복호화**: `LAB_DB_ENC_KEY` 를 교체(rotate)하고 기존 데이터를 재암호화하면, 과거 키로 `db_key_demo.py` 를 돌려도 **복호화에 실패**한다(= 유출된 과거 키 무효화).
 6. **DB 파일 노출(SQLite)**: 파일 하나라 "최소 권한 범위 축소"가 불가능하다. 대신 **RCE 차단**(위 4)으로 파일을 못 읽게 하고, **비밀번호 해시**(§5)로 털려도 평문이 바로 드러나지 않게 한다.
 
 > 비밀번호 해시 vs 복원 필요 PII(요구사항 9)의 상세 구분은 **§5** 참고.

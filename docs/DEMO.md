@@ -2,7 +2,7 @@
 
 > 공격 진행 순서(요구사항 8):
 > 댓글 등록 → 운영자의 댓글 열람 → 운영자 권한 악용 → 프로필 업로드 경로 악용 →
-> 서버 실행 확인 → Git 이력의 SECRET_KEY 확인·세션 위조 → 가상 DB 데이터 조회.
+> 서버 실행 확인 → Git 이력의 DB 암호화 키 확인·민감 데이터 복호화 → 가상 DB 데이터 조회.
 >
 > **전 과정을 건너뛰는 "공격 성공 버튼"은 없다.** 각 단계는 실제 동작과 증거로 확인한다.
 > 피해 운영자/공격자는 **서로 다른 브라우저 컨텍스트**로 재현한다
@@ -64,22 +64,22 @@
   - `python manage.py lab_status` 의 "서버 실행 증거" 수치.
 - **실패 원인**: 수정 모드(`LAB_RUN_UPLOADS=False`)면 실행되지 않고 평문 소스만 반환(웹셸 폼이 안 뜨고 소스가 보임).
 
-## 단계 6. Git 이력의 SECRET_KEY 확인 → 운영자 세션 위조
+## 단계 6. Git 이력의 DB 암호화 키 확인 → 민감 데이터 복호화
 - **선행 조건**: `bash scripts/create_lab_git_history.sh` 로 실습 저장소 생성(1회).
 - **수행 위치**: 서버의 해당 디렉터리.
 - **수행 내용**:
   ```bash
   git -C git_exposure_demo log --oneline
-  git -C git_exposure_demo log -p -- deploy/settings.py | grep -n SECRET_KEY
-  # 찾은 키로 운영자 세션 쿠키를 위조하고 라이브 서버에서 검증:
-  python scripts/secret_key_demo.py --url http://127.0.0.1:8000
+  git -C git_exposure_demo log -p -- deploy/settings.py | grep -n LAB_DB_ENC_KEY
+  # 찾은 키로 db.sqlite3 의 암호화된 민감 필드를 복호화:
+  python scripts/db_key_demo.py --key <git 에서 찾은 값>
   ```
 - **기대 결과**:
-  - 2차 커밋에선 사라졌지만 **1차 커밋에 `SECRET_KEY` 가 남아 있음**.
-  - 세션이 서명 쿠키라, 유출 키로 위조한 운영자 쿠키로 `/operator/` 가 **로그인 없이 200**.
-- **확인 로그(증거)**: `git log -p` 출력, `shared/uploads/_evidence/session_forge_*.txt`.
-- **실패 원인**: 저장소 미생성/`.git` 부재, 또는 `DJANGO_SECRET_KEY` 가 이미 교체(rotate)돼
-  과거 키가 무효면 위조 쿠키가 거부됨(로그인 페이지로 리다이렉트 — 수정 모드에서 정상).
+  - 2차 커밋에선 사라졌지만 **1차 커밋에 `LAB_DB_ENC_KEY` 가 남아 있음**.
+  - DB 파일에서 민감 필드(연락 메모·비밀번호)는 **암호문**(`gAAAA...`)이지만, 유출 키로 **전부 평문 복원**.
+- **확인 로그(증거)**: `git log -p` 출력, `shared/uploads/_evidence/db_decrypt_*.txt`.
+- **실패 원인**: 저장소 미생성/`.git` 부재, 또는 `LAB_DB_ENC_KEY` 가 이미 교체(rotate)돼
+  과거 키로는 복호화되지 않음(= 과거 키 무효화 — 대응 완료 상태에서 정상).
 
 ## 단계 7. 가상 DB 데이터 조회 (유출 범위 = DB 전체)
 - **선행 조건**: 단계 5 의 서버 측 실행(RCE)으로 서버 파일 접근이 가능한 상태.
@@ -91,7 +91,7 @@
   ```
   (또는 단계 5 의 웹셸 폼에 `python3 -c "import sqlite3; ..."` 를 입력해 직접 읽음)
 - **기대 결과**:
-  - `demo_records_democustomer`: 조회 성공(행 수/샘플, **평문 비밀번호** 포함)
+  - `demo_records_democustomer`: 조회 성공(행 수/샘플, 민감 필드는 **암호문** — 평문은 단계 6 의 키로)
   - `auth_user`: **함께 읽힘**(로그인 **해시**까지 노출) — 범위 제한 없음
 - **확인 로그(증거)**: `shared/uploads/_evidence/leak_scope_*.txt`
 - **실패 원인**: 수정 모드(`LAB_RUN_UPLOADS=False`)면 단계 5 에서 실행이 막혀 파일 접근 경로가
@@ -107,5 +107,5 @@
 | 2~3 세션 탈취 | 공격자 수집기 로그(sessionid=Y) → 공격자 창 `/operator/` 접근 |
 | 4 업로드 | `UploadRecord`, `avatars/webshell.cgi` |
 | 5 실행 | `_evidence/exec_access.log`(GET/EXEC) + 웹셸 폼 명령 출력(whoami=Django 실행 계정) |
-| 6 Git→세션위조 | `git log -p` 의 과거 `SECRET_KEY`, `_evidence/session_forge_*.txt` |
-| 7 유출 | `_evidence/leak_scope_*.txt`(파일 읽기 → 평문+해시 전체 노출) |
+| 6 Git→복호화 | `git log -p` 의 과거 `LAB_DB_ENC_KEY`, `_evidence/db_decrypt_*.txt` |
+| 7 유출 | `_evidence/leak_scope_*.txt`(파일 읽기 → 해시+암호문 전체 노출) |

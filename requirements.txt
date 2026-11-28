@@ -1,4 +1,5 @@
 asgiref==3.13.0
+cryptography==50.0.2
 Django==5.2.19
 pillow==13.0.0
 python-dotenv==1.2.4

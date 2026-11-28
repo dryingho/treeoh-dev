@@ -15,6 +15,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECRET_KEY: 세션 쿠키·토큰 서명에 사용. 운영 환경에서는 환경변수로 주입한다.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-lab-2019-committed-by-mistake")
+
+# DB 민감 필드(연락 메모·실습 비밀번호) 암호화 키 (Fernet).
+# 운영이라면 환경변수/시크릿 매니저로 주입해야 하지만, 이 랩은 '과거 Git 커밋에 그대로
+# 올라간' 값을 기본값으로 둔다(= Git 이력 유출 시나리오의 '보물'). 이 키가 있으면
+# db.sqlite3 에 담긴 암호문을 전부 복호화할 수 있다.
+LAB_DB_ENC_KEY = os.environ.get("LAB_DB_ENC_KEY", "Sz1G86BggdW3YmVTFAMnYpQPKq0Ekl1ivn-QjMhJ_SA=")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,treeoh.dryingho.com").split(",")
 

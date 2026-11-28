@@ -43,14 +43,15 @@ python manage.py runserver      # http://127.0.0.1:8000/
 | robots.txt | `/robots.txt` |
 
 > 본 프로젝트는 **시큐어 코딩 실습**으로, 위 기능 위에 저장형 XSS → 운영자 세션 탈취 →
-> 프로필 사진 업로드 실행(RCE) → `db.sqlite3` 유출, 과거 Git 커밋의 `SECRET_KEY` 노출 →
-> 세션 위조 흐름을 재현합니다. 취약/수정 모드 전환과 공격·조사 절차는 아래 본문과 `docs/` 를 참고하세요.
+> 프로필 사진 업로드 실행(RCE) → `db.sqlite3` 유출, 과거 Git 커밋의 `LAB_DB_ENC_KEY`(DB
+> 암호화 키) 노출 → 암호화된 민감 데이터 복호화 흐름을 재현합니다. 취약/수정 모드 전환과
+> 공격·조사 절차는 아래 본문과 `docs/` 를 참고하세요.
 
 ---
 
 로컬 VM 전용 **교육용 보안 실습 환경**. 한국어 포트폴리오 사이트에서 일어나는 사고
 (댓글 저장형 XSS → 운영자 권한 악용 → 프로필 사진 업로드 → 서버 측 파일 실행 →
-DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 SECRET_KEY 노출 → 운영자 세션 위조)를 **실제 동작과 증거**로
+DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 DB 암호화 키 노출 → 암호화된 민감 데이터 복호화)를 **실제 동작과 증거**로
 재현하고, 같은 흐름을 **수정 모드**에서 어디서 차단되는지까지 검증한다.
 
 > ⚠️ **의도적으로 취약하게 만든 교육용 환경**입니다. 실제 서비스/실제 사용자 정보가
@@ -85,11 +86,12 @@ DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 SECRET_KEY 노출 → 
     피해 사이트에는 수집 엔드포인트가 없다(실제 서비스처럼).
 - **업로드 실행**: 업로드한 `.sh/.cgi` 를 **Django 가 `/media/avatars/<파일>` 에서 직접 실행**
   (취약 모드에서만). 증거 파일로 검증, 리버스 셸 없음. Django 를 비(非)root 로 실행할 것.
-- **Git 노출 → 세션 위조**: 과거 커밋에 `SECRET_KEY` 하드코딩(→2차 env). 세션이 **서명 쿠키**
-  (`signed_cookies`)라, 유출된 키로 **운영자 세션 쿠키를 위조**해 로그인 없이 권한 획득.
-  방어는 **키 교체(rotate)** — 재발급하면 과거 키로 위조한 쿠키가 무효가 된다.
+- **Git 노출 → 민감 데이터 복호화**: DB 민감 필드(연락 메모·실습 비밀번호)는 **Fernet 로
+  암호화**돼 저장된다. 과거 커밋에 암호화 키 `LAB_DB_ENC_KEY` 하드코딩(→2차 env)이 남아,
+  유출된 키로 DB 파일의 **암호문을 전부 복호화**할 수 있다. 방어는 **키 교체(rotate) + 재암호화**
+  — 암호화해도 키를 함께 커밋하면 무의미.
 - **DB 유출 범위**: DB 는 **SQLite 파일 하나**(`db.sqlite3`). 파일을 읽으면 **DB 전체 노출**
-  (평문 비밀번호 + `auth_user` 해시까지). 계정/권한으로 범위를 좁힐 수 없다.
+  (`auth_user` 해시가 그대로, 민감 필드는 암호문으로). 계정/권한으로 범위를 좁힐 수 없다.
 
 자세한 내용: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -97,7 +99,7 @@ DB 파일(db.sqlite3) 전체 유출, 과거 Git 커밋의 SECRET_KEY 노출 → 
 
 ```
 portfolio-incident-lab/
-├─ config/settings/{base,vulnerable,fixed}.py   # 설정 분리(취약은 opt-in)
+├─ config/settings.py                           # 단일 설정(LAB_MODE 로 안전/취약 전환)
 ├─ accounts/ portfolio/ board/ operator_panel/  # Django 앱(책임 분리)
 │  uploads/ demo_records/ lab/
 ├─ templates/ static/                           # Django Templates + 단순 CSS
@@ -105,8 +107,8 @@ portfolio-incident-lab/
 ├─ scripts/
 │  ├─ setup_vm.sh                  # venv→migrate→seed (네이티브 설치, SQLite)
 │  ├─ run_web.sh                   # Django 실행(:8000)
-│  ├─ create_lab_git_history.sh    # Git 이력(SECRET_KEY 노출) 생성
-│  ├─ secret_key_demo.py           # 유출 SECRET_KEY 로 운영자 세션 위조
+│  ├─ create_lab_git_history.sh    # Git 이력(DB 암호화 키 노출) 생성
+│  ├─ db_key_demo.py               # 유출 DB 암호화 키로 민감 데이터 복호화
 │  ├─ attacker_collector.py        # (공격자용) 세션 탈취 쿠키 수집 리스너(:9000)
 │  └─ leak_demo.py                 # DB 유출 범위 검증(db.sqlite3 직접 읽기)
 ├─ deploy/systemd/                  # (선택) systemd 유닛 + 비관리자 실행 안내
@@ -167,8 +169,8 @@ python manage.py reset_lab --seed
 #    (= db.sqlite3 를 읽는 RCE 경로가 막힌다)
 LAB_MODE=safe bash scripts/run_web.sh
 
-# Git 노출 대응(교체/rotate): .env 의 DJANGO_SECRET_KEY 를 새 값으로 바꾸고 재기동한다.
-#   → 과거 키로 위조한 운영자 세션 쿠키가 무효가 된다(secret_key_demo.py 가 로그인 페이지로 튕김).
+# Git 노출 대응(교체/rotate): .env 의 LAB_DB_ENC_KEY 를 새 값으로 바꾸고 기존 데이터를
+#   재암호화한다. → 과거 키로는 더 이상 복호화되지 않는다(db_key_demo.py 가 복호화 실패).
 # (DB 는 SQLite 파일 하나라 DB 계정/비밀번호 교체 단계는 없다.)
 
 # 같은 시연 반복 → docs/VULN_FIX_COMPARISON.md "부록 C. 어디서 막히나" 확인
